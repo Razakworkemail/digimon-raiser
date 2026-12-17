@@ -1,0 +1,2854 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Digimon Raiser (prototype)</title>
+<style>
+  :root{
+    --shell:#7fb7c9; --shell-dark:#4f8a9c; --lcd:#b9c8a0; --lcd-dark:#3d4a33; --ink:#2b3326;
+    --btn:#f2efe6; --accent:#e8742c; --warn:#c8322b;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;font-family:"Trebuchet MS",Verdana,system-ui,sans-serif;background:linear-gradient(#f6f1e4,#e8e0cc);color:#2a2a2a;min-height:100vh}
+  .wrap{max-width:980px;margin:0 auto;padding:12px;display:grid;grid-template-columns:minmax(300px,420px) 1fr;gap:14px}
+  @media (max-width:760px){.wrap{grid-template-columns:1fr}}
+  h1{font-size:18px;margin:4px 0 10px;text-align:center;letter-spacing:1px}
+  .device{background:var(--shell);border:4px solid var(--shell-dark);border-radius:46% 46% 40% 40% / 30% 30% 26% 26%;padding:26px 22px 30px;box-shadow:0 6px 0 var(--shell-dark),0 10px 24px rgba(0,0,0,.2)}
+  .screen{position:relative;background:var(--lcd);border:5px solid #5d6b4d;border-radius:14px;height:300px;overflow:hidden;box-shadow:inset 0 0 18px rgba(0,0,0,.18)}
+  .screen.night{background:#5f6d55}
+  .screen.lightsout{background:#3b4436}
+  .grid{position:absolute;inset:0;background-image:linear-gradient(rgba(0,0,0,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(0,0,0,.035) 1px,transparent 1px);background-size:6px 6px;pointer-events:none}
+  #spriteLayer{position:absolute;inset:0}
+  .mon{position:absolute;width:120px;text-align:center;transition:none;will-change:transform}
+  .mon svg{width:110px;height:100px;display:block;margin:0 auto;image-rendering:pixelated}
+  .mon .lbl{display:inline-block;font-size:12px;background:rgba(255,255,255,.55);border-radius:8px;padding:1px 7px;color:var(--ink);font-weight:bold}
+  .bob{animation:bob 1.6s ease-in-out infinite}
+  @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+  .sleeping svg{opacity:.75;filter:saturate(.6)}
+  .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+  .flash.on{animation:flash 1.6s ease-out}
+  @keyframes flash{0%{opacity:0}15%{opacity:1}30%{opacity:.2}45%{opacity:1}60%{opacity:.3}100%{opacity:0}}
+  .evo svg{animation:evopulse .3s steps(2) infinite}
+  @keyframes evopulse{50%{filter:brightness(3) saturate(0)}}
+  .icons{position:absolute;top:6px;left:8px;right:8px;display:flex;justify-content:space-between;font-size:18px;pointer-events:none}
+  .call{animation:blink .8s steps(2) infinite}
+  @keyframes blink{50%{opacity:.15}}
+  .skull{font-size:22px;animation:blink .5s steps(2) infinite}
+  .banner{position:absolute;left:8px;right:8px;bottom:6px;text-align:center;font-size:13px;font-weight:bold;color:var(--ink);background:rgba(255,255,255,.5);border-radius:8px;padding:3px 6px;min-height:22px}
+  .banner.warn{background:#ffd9d4;color:var(--warn)}
+  .zzz{position:absolute;font-weight:bold;color:#e8f0dc;font-size:20px;animation:bob 2s infinite}
+  .pad{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px}
+  button{font:inherit;font-weight:bold;border:2px solid #8a8474;background:var(--btn);border-radius:14px;padding:10px 6px;min-height:48px;cursor:pointer;box-shadow:0 3px 0 #8a8474;touch-action:manipulation}
+  button:active{transform:translateY(2px);box-shadow:0 1px 0 #8a8474}
+  button:disabled{opacity:.45;cursor:default}
+  button small{display:block;font-weight:normal;font-size:11px;color:#555}
+  .pad button{font-size:13px}
+  .pad .ico{display:block;font-size:20px;line-height:1.1}
+  .panel{background:#fffaf0;border:3px solid #c9bfa6;border-radius:16px;padding:12px}
+  .panel h2{font-size:15px;margin:10px 0 6px;border-bottom:2px dashed #d8cfb8;padding-bottom:3px}
+  .panel h2:first-child{margin-top:0}
+  .stats{display:grid;grid-template-columns:repeat(2,1fr);gap:3px 12px;font-size:13px}
+  .stats div{display:flex;justify-content:space-between;border-bottom:1px dotted #ddd}
+  .stats b{font-variant-numeric:tabular-nums}
+  .hearts{letter-spacing:1px}
+  .evo-item{border:2px solid #ddd3bb;border-radius:10px;padding:6px 8px;margin:6px 0;font-size:12.5px;background:#fff}
+  .evo-item.q{border-color:#4d9a4d;background:#f0faee}
+  .evo-item.fb{border-style:dashed}
+  .req{display:inline-block;margin:2px 4px 0 0;padding:1px 6px;border-radius:6px;background:#eee}
+  .req.ok{background:#d6f0d0}
+  .req.no{background:#f7d9d6}
+  .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  select{font:inherit;padding:8px;border-radius:10px;border:2px solid #8a8474;min-height:44px;background:#fff}
+  .log{font-size:12px;max-height:150px;overflow:auto;background:#fff;border-radius:8px;padding:6px;border:1px solid #e3dac4}
+  .log div{padding:1px 0;border-bottom:1px dotted #eee}
+  .overlay{position:absolute;inset:0;background:rgba(185,200,160,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:12px;z-index:5}
+  .overlay.hidden{display:none}
+  .egg{width:70px;height:90px;border-radius:50% 50% 50% 50% / 60% 60% 40% 40%;background:radial-gradient(circle at 35% 30%,#fff,#f1d9a6);border:3px solid #8a7040;position:relative;animation:bob 1.8s ease-in-out infinite}
+  .egg:after{content:"";position:absolute;inset:0;background:radial-gradient(circle at 60% 60%,#c89a55 6px,transparent 7px),radial-gradient(circle at 35% 70%,#c89a55 5px,transparent 6px)}
+  .trainbox{margin-top:8px;display:none}
+  .trainbox.on{display:block}
+  .muted{font-size:12px;color:#666}
+  .battleView{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-around;background:rgba(185,200,160,.92);z-index:4}
+  .battleView.hidden{display:none}
+  .battleView .mon{position:static}
+  .vs{font-weight:bold;font-size:22px}
+  footer{text-align:center;font-size:11px;color:#777;padding:8px}
+</style>
+</head>
+<body>
+<h1>🥚 Digimon Raiser · prototype</h1>
+<div class="wrap">
+  <div>
+    <div class="device">
+      <div class="screen" id="screen">
+        <div class="grid"></div>
+        <div class="icons"><span id="callIcon"></span><span id="skullIcon"></span><span id="clockIcon" style="font-size:12px;font-weight:bold;color:#2b3326"></span></div>
+        <div id="spriteLayer"></div>
+        <div class="flash" id="flash"></div>
+        <div class="battleView hidden" id="battleView"></div>
+        <div class="banner" id="banner">Welcome!</div>
+        <div class="overlay" id="eggScreen">
+          <div class="egg"></div>
+          <div><b>Choose an egg</b></div>
+          <div class="row" style="justify-content:center">
+            <button id="eggV1">Version 1<small>Botamon</small></button>
+            <button id="eggV2">Version 2<small>Punimon</small></button>
+          </div>
+          <button id="continueBtn" style="display:none">Continue saved game</button>
+        </div>
+      </div>
+      <div class="pad">
+        <button data-act="feedMenu"><span class="ico">🍖</span>Feed</button>
+        <button data-act="trainMenu"><span class="ico">🏋️</span>Train</button>
+        <button data-act="battle"><span class="ico">⚔️</span>Battle</button>
+        <button data-act="clean"><span class="ico">🧹</span>Clean</button>
+        <button data-act="lights"><span class="ico">💡</span>Lights</button>
+        <button data-act="medicine"><span class="ico">💊</span>Medicine</button>
+        <button data-act="praise"><span class="ico">😊</span>Praise</button>
+        <button data-act="scold"><span class="ico">😠</span>Scold</button>
+        <button data-act="play"><span class="ico">🎾</span>Play</button>
+        <button data-act="status"><span class="ico">📋</span>Status</button>
+        <button data-act="dnaMenu"><span class="ico">🧬</span>DNA</button>
+        <button data-act="newEgg"><span class="ico">🥚</span>New egg</button>
+      </div>
+      <div class="trainbox panel" id="feedBox">
+        <div class="row"><button data-act="feedMeat">🍖 Meat</button><button data-act="feedVitamin">💊 Vitamin</button><button data-act="closeBoxes">Close</button></div>
+      </div>
+      <div class="trainbox panel" id="trainBox">
+        <div class="muted">Pick a training type (each raises that stat):</div>
+        <div class="row" style="margin-top:6px">
+          <button data-train="hp">HP</button><button data-train="attack">Attack</button><button data-train="defence">Defence</button><button data-train="speed">Speed</button><button data-train="brains">Brains</button><button data-act="closeBoxes">Close</button>
+        </div>
+      </div>
+      <div class="trainbox panel" id="dnaBox">
+        <div class="muted">Partner slot (DNA digivolution is an example feature; Ver.1/2 have no canonical DNA).</div>
+        <div class="row" style="margin-top:6px">
+          <select id="partnerSelect"></select>
+          <button data-act="setPartner">Put in slot</button>
+          <button data-act="storeSelfAsPartner">Store current</button>
+          <button data-act="clearPartner">Clear</button>
+        </div>
+        <div class="row" style="margin-top:6px"><button data-act="dna">🧬 DNA Digivolve</button><button data-act="closeBoxes">Close</button></div>
+        <div id="dnaInfo" class="muted" style="margin-top:6px"></div>
+      </div>
+    </div>
+    <div class="panel" style="margin-top:12px">
+      <div class="row">
+        <b>Speed:</b>
+        <select id="speedSel"></select>
+        <span class="muted" id="speedNote"></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" id="statusPanel">
+    <h2>Status</h2>
+    <div class="stats" id="stats"></div>
+    <h2>Possible evolutions</h2>
+    <div id="evoList" class="muted">Start a game to see evolutions.</div>
+    <h2>Log</h2>
+    <div class="log" id="log"></div>
+    <p class="muted">Private prototype. Placeholder art drawn in code; rules are in <code>rules.json</code>. Progress saves in this browser automatically.</p>
+  </div>
+</div>
+<footer>Time is sped up for testing · default 1 game hour = 1 real minute</footer>
+
+<script id="rules-data" type="application/json">
+{
+  "meta": {
+    "title": "Digimon raiser prototype rules",
+    "note": "Own data for this prototype, based on the V-Pet Ver.1 and Ver.2 evolution conditions. Ranges are [min, max], inclusive; null means no limit. Times are game hours/minutes."
+  },
+  "stages": [
+    {
+      "id": "baby1",
+      "name": "Baby I"
+    },
+    {
+      "id": "baby2",
+      "name": "Baby II"
+    },
+    {
+      "id": "child",
+      "name": "Child"
+    },
+    {
+      "id": "adult",
+      "name": "Adult"
+    },
+    {
+      "id": "perfect",
+      "name": "Perfect"
+    },
+    {
+      "id": "ultimate",
+      "name": "Ultimate"
+    },
+    {
+      "id": "superUltimate",
+      "name": "Super Ultimate"
+    }
+  ],
+  "eggs": [
+    {
+      "id": "botamon",
+      "version": 1,
+      "label": "Version 1 egg (Botamon)"
+    },
+    {
+      "id": "punimon",
+      "version": 2,
+      "label": "Version 2 egg (Punimon)"
+    }
+  ],
+  "species": {
+    "botamon": {
+      "name": "Botamon",
+      "stage": "baby1",
+      "attribute": "Free",
+      "version": 1,
+      "lifespanHours": 1,
+      "awakeFrom": null,
+      "awakeTo": null,
+      "sprite": {
+        "shape": "blob",
+        "color": "#3b3b4f"
+      }
+    },
+    "koromon": {
+      "name": "Koromon",
+      "stage": "baby2",
+      "attribute": "Free",
+      "version": 1,
+      "lifespanHours": 44,
+      "awakeFrom": 8,
+      "awakeTo": 19,
+      "sprite": {
+        "shape": "blob",
+        "color": "#f4a6c8"
+      }
+    },
+    "agumon": {
+      "name": "Agumon",
+      "stage": "child",
+      "attribute": "Vaccine",
+      "version": 1,
+      "lifespanHours": 76,
+      "awakeFrom": 8,
+      "awakeTo": 19,
+      "sprite": {
+        "shape": "dino",
+        "color": "#f2b632"
+      }
+    },
+    "betamon": {
+      "name": "Betamon",
+      "stage": "child",
+      "attribute": "Virus",
+      "version": 1,
+      "lifespanHours": 76,
+      "awakeFrom": 9,
+      "awakeTo": 20,
+      "sprite": {
+        "shape": "amphibian",
+        "color": "#7cc36a"
+      }
+    },
+    "greymon": {
+      "name": "Greymon",
+      "stage": "adult",
+      "attribute": "Vaccine",
+      "version": 1,
+      "lifespanHours": 116,
+      "awakeFrom": 8,
+      "awakeTo": 20,
+      "sprite": {
+        "shape": "dino",
+        "color": "#e8742c"
+      }
+    },
+    "tyrannomon": {
+      "name": "Tyrannomon",
+      "stage": "adult",
+      "attribute": "Data",
+      "version": 1,
+      "lifespanHours": 76,
+      "awakeFrom": 8,
+      "awakeTo": 21,
+      "sprite": {
+        "shape": "dino",
+        "color": "#d8453a"
+      }
+    },
+    "devimon": {
+      "name": "Devimon",
+      "stage": "adult",
+      "attribute": "Virus",
+      "version": 1,
+      "lifespanHours": 108,
+      "awakeFrom": 9,
+      "awakeTo": 21,
+      "sprite": {
+        "shape": "demon",
+        "color": "#3a3a55"
+      }
+    },
+    "meramon": {
+      "name": "Meramon",
+      "stage": "adult",
+      "attribute": "Data",
+      "version": 1,
+      "lifespanHours": 76,
+      "awakeFrom": 8,
+      "awakeTo": 21,
+      "sprite": {
+        "shape": "flame",
+        "color": "#f0602a"
+      }
+    },
+    "airdramon": {
+      "name": "Airdramon",
+      "stage": "adult",
+      "attribute": "Vaccine",
+      "version": 1,
+      "lifespanHours": 108,
+      "awakeFrom": 8,
+      "awakeTo": 21,
+      "sprite": {
+        "shape": "serpent",
+        "color": "#7fb8e6"
+      }
+    },
+    "seadramon": {
+      "name": "Seadramon",
+      "stage": "adult",
+      "attribute": "Data",
+      "version": 1,
+      "lifespanHours": 76,
+      "awakeFrom": 8,
+      "awakeTo": 22,
+      "sprite": {
+        "shape": "serpent",
+        "color": "#3d7fd6"
+      }
+    },
+    "numemon": {
+      "name": "Numemon",
+      "stage": "adult",
+      "attribute": "Virus",
+      "version": 1,
+      "lifespanHours": 44,
+      "awakeFrom": 10,
+      "awakeTo": 20,
+      "sprite": {
+        "shape": "slug",
+        "color": "#9aa36b"
+      }
+    },
+    "metalgreymon": {
+      "name": "Metal Greymon",
+      "stage": "perfect",
+      "attribute": "Virus",
+      "version": 1,
+      "lifespanHours": 108,
+      "awakeFrom": 8,
+      "awakeTo": 21,
+      "sprite": {
+        "shape": "cyborg",
+        "color": "#d9662b"
+      }
+    },
+    "mamemon": {
+      "name": "Mamemon",
+      "stage": "perfect",
+      "attribute": "Data",
+      "version": 1,
+      "lifespanHours": 76,
+      "awakeFrom": 7,
+      "awakeTo": 19,
+      "sprite": {
+        "shape": "round",
+        "color": "#c9ccd6"
+      }
+    },
+    "monzaemon": {
+      "name": "Monzaemon",
+      "stage": "perfect",
+      "attribute": "Vaccine",
+      "version": 1,
+      "lifespanHours": 108,
+      "awakeFrom": 9,
+      "awakeTo": 19,
+      "sprite": {
+        "shape": "bear",
+        "color": "#f0c33c"
+      }
+    },
+    "punimon": {
+      "name": "Punimon",
+      "stage": "baby1",
+      "attribute": "Free",
+      "version": 2,
+      "lifespanHours": 1,
+      "awakeFrom": null,
+      "awakeTo": null,
+      "sprite": {
+        "shape": "blob",
+        "color": "#e2564f"
+      }
+    },
+    "tsunomon": {
+      "name": "Tsunomon",
+      "stage": "baby2",
+      "attribute": "Free",
+      "version": 2,
+      "lifespanHours": 36,
+      "awakeFrom": 8,
+      "awakeTo": 20,
+      "sprite": {
+        "shape": "blob",
+        "color": "#e8a05a"
+      }
+    },
+    "gabumon": {
+      "name": "Gabumon",
+      "stage": "child",
+      "attribute": "Data",
+      "version": 2,
+      "lifespanHours": 76,
+      "awakeFrom": 8,
+      "awakeTo": 20,
+      "sprite": {
+        "shape": "dino",
+        "color": "#f1d36b"
+      }
+    },
+    "elecmon": {
+      "name": "Elecmon",
+      "stage": "child",
+      "attribute": "Data",
+      "version": 2,
+      "lifespanHours": 76,
+      "awakeFrom": 9,
+      "awakeTo": 20,
+      "sprite": {
+        "shape": "quad",
+        "color": "#d8453a"
+      }
+    },
+    "kabuterimon": {
+      "name": "Kabuterimon",
+      "stage": "adult",
+      "attribute": "Vaccine",
+      "version": 2,
+      "lifespanHours": 116,
+      "awakeFrom": 8,
+      "awakeTo": 21,
+      "sprite": {
+        "shape": "bug",
+        "color": "#3f6fd1"
+      }
+    },
+    "garurumon": {
+      "name": "Garurumon",
+      "stage": "adult",
+      "attribute": "Vaccine",
+      "version": 2,
+      "lifespanHours": 76,
+      "awakeFrom": 8,
+      "awakeTo": 20,
+      "sprite": {
+        "shape": "quad",
+        "color": "#dfe6f2"
+      }
+    },
+    "angemon": {
+      "name": "Angemon",
+      "stage": "adult",
+      "attribute": "Vaccine",
+      "version": 2,
+      "lifespanHours": 108,
+      "awakeFrom": 7,
+      "awakeTo": 20,
+      "sprite": {
+        "shape": "angel",
+        "color": "#f5f1e6"
+      }
+    },
+    "frigimon": {
+      "name": "Frigimon",
+      "stage": "adult",
+      "attribute": "Vaccine",
+      "version": 2,
+      "lifespanHours": 76,
+      "awakeFrom": 8,
+      "awakeTo": 21,
+      "sprite": {
+        "shape": "bear",
+        "color": "#e9f4fb"
+      }
+    },
+    "birdramon": {
+      "name": "Birdramon",
+      "stage": "adult",
+      "attribute": "Vaccine",
+      "version": 2,
+      "lifespanHours": 108,
+      "awakeFrom": 8,
+      "awakeTo": 21,
+      "sprite": {
+        "shape": "bird",
+        "color": "#e2602c"
+      }
+    },
+    "whamon": {
+      "name": "Whamon",
+      "stage": "adult",
+      "attribute": "Vaccine",
+      "version": 2,
+      "lifespanHours": 76,
+      "awakeFrom": 8,
+      "awakeTo": 20,
+      "sprite": {
+        "shape": "whale",
+        "color": "#4b6fa8"
+      }
+    },
+    "vegiemon": {
+      "name": "Vegiemon",
+      "stage": "adult",
+      "attribute": "Virus",
+      "version": 2,
+      "lifespanHours": 44,
+      "awakeFrom": 10,
+      "awakeTo": 23,
+      "sprite": {
+        "shape": "plant",
+        "color": "#6fae4a"
+      }
+    },
+    "skullgreymon": {
+      "name": "Skull Greymon",
+      "stage": "perfect",
+      "attribute": "Virus",
+      "version": 2,
+      "lifespanHours": 108,
+      "awakeFrom": 8,
+      "awakeTo": 21,
+      "sprite": {
+        "shape": "skeleton",
+        "color": "#cfcfcf"
+      }
+    },
+    "metalmamemon": {
+      "name": "Metal Mamemon",
+      "stage": "perfect",
+      "attribute": "Data",
+      "version": 2,
+      "lifespanHours": 76,
+      "awakeFrom": 7,
+      "awakeTo": 19,
+      "sprite": {
+        "shape": "round",
+        "color": "#8f98a8"
+      }
+    },
+    "vademon": {
+      "name": "Vademon",
+      "stage": "perfect",
+      "attribute": "Virus",
+      "version": 2,
+      "lifespanHours": 108,
+      "awakeFrom": 9,
+      "awakeTo": 19,
+      "sprite": {
+        "shape": "alien",
+        "color": "#9a86c9"
+      }
+    },
+    "omegamon": {
+      "name": "Omegamon (DNA example)",
+      "stage": "ultimate",
+      "attribute": "Vaccine",
+      "version": 0,
+      "lifespanHours": 120,
+      "awakeFrom": 7,
+      "awakeTo": 21,
+      "sprite": {
+        "shape": "knight",
+        "color": "#f2f2f2"
+      }
+    }
+  },
+  "evolutions": [
+    {
+      "from": "botamon",
+      "to": "koromon",
+      "anyOf": [
+        {}
+      ]
+    },
+    {
+      "from": "punimon",
+      "to": "tsunomon",
+      "anyOf": [
+        {}
+      ]
+    },
+    {
+      "from": "koromon",
+      "to": "agumon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            0,
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "from": "koromon",
+      "to": "betamon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            4,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "from": "tsunomon",
+      "to": "gabumon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            0,
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "from": "tsunomon",
+      "to": "elecmon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            4,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "from": "agumon",
+      "to": "greymon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            0,
+            3
+          ],
+          "training": [
+            32,
+            null
+          ]
+        }
+      ],
+      "bonus": {
+        "bond": [
+          70,
+          null
+        ],
+        "stats": {
+          "attack": [
+            30,
+            null
+          ]
+        }
+      }
+    },
+    {
+      "from": "agumon",
+      "to": "devimon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            0,
+            3
+          ],
+          "training": [
+            0,
+            31
+          ]
+        }
+      ]
+    },
+    {
+      "from": "agumon",
+      "to": "tyrannomon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            5,
+            15
+          ],
+          "overfeed": [
+            3,
+            null
+          ],
+          "sleepDisturbances": [
+            0,
+            4
+          ]
+        }
+      ],
+      "bonus": {
+        "stats": {
+          "hp": [
+            30,
+            null
+          ]
+        }
+      }
+    },
+    {
+      "from": "agumon",
+      "to": "meramon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            16,
+            null
+          ],
+          "overfeed": [
+            3,
+            null
+          ],
+          "sleepDisturbances": [
+            0,
+            6
+          ]
+        }
+      ],
+      "bonus": {
+        "stats": {
+          "speed": [
+            25,
+            null
+          ]
+        }
+      }
+    },
+    {
+      "from": "agumon",
+      "to": "numemon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            0,
+            4
+          ]
+        },
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "overfeed": [
+            0,
+            2
+          ]
+        },
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            5,
+            15
+          ],
+          "overfeed": [
+            3,
+            null
+          ],
+          "sleepDisturbances": [
+            5,
+            null
+          ]
+        },
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            16,
+            null
+          ],
+          "overfeed": [
+            3,
+            null
+          ],
+          "sleepDisturbances": [
+            7,
+            null
+          ]
+        }
+      ],
+      "fallback": true
+    },
+    {
+      "from": "betamon",
+      "to": "devimon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            0,
+            3
+          ],
+          "training": [
+            48,
+            null
+          ]
+        }
+      ],
+      "bonus": {
+        "bond": [
+          70,
+          null
+        ],
+        "stats": {
+          "brains": [
+            25,
+            null
+          ]
+        }
+      }
+    },
+    {
+      "from": "betamon",
+      "to": "meramon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            0,
+            3
+          ],
+          "training": [
+            0,
+            47
+          ]
+        }
+      ]
+    },
+    {
+      "from": "betamon",
+      "to": "airdramon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            8,
+            31
+          ],
+          "overfeed": [
+            0,
+            3
+          ],
+          "sleepDisturbances": [
+            9,
+            null
+          ]
+        }
+      ],
+      "bonus": {
+        "stats": {
+          "speed": [
+            25,
+            null
+          ]
+        }
+      }
+    },
+    {
+      "from": "betamon",
+      "to": "seadramon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            8,
+            31
+          ],
+          "overfeed": [
+            4,
+            null
+          ],
+          "sleepDisturbances": [
+            0,
+            8
+          ]
+        }
+      ],
+      "bonus": {
+        "stats": {
+          "defence": [
+            25,
+            null
+          ]
+        }
+      }
+    },
+    {
+      "from": "betamon",
+      "to": "numemon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            0,
+            7
+          ]
+        },
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            32,
+            null
+          ]
+        },
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            8,
+            31
+          ],
+          "overfeed": [
+            3,
+            null
+          ],
+          "sleepDisturbances": [
+            9,
+            null
+          ]
+        },
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            8,
+            31
+          ],
+          "overfeed": [
+            0,
+            3
+          ],
+          "sleepDisturbances": [
+            0,
+            8
+          ]
+        }
+      ],
+      "fallback": true
+    },
+    {
+      "from": "gabumon",
+      "to": "kabuterimon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            0,
+            3
+          ],
+          "training": [
+            48,
+            null
+          ]
+        }
+      ],
+      "bonus": {
+        "bond": [
+          70,
+          null
+        ],
+        "stats": {
+          "defence": [
+            30,
+            null
+          ]
+        }
+      }
+    },
+    {
+      "from": "gabumon",
+      "to": "angemon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            0,
+            3
+          ],
+          "training": [
+            0,
+            47
+          ]
+        }
+      ]
+    },
+    {
+      "from": "gabumon",
+      "to": "garurumon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            5,
+            31
+          ],
+          "overfeed": [
+            3,
+            null
+          ],
+          "sleepDisturbances": [
+            0,
+            4
+          ]
+        }
+      ],
+      "bonus": {
+        "stats": {
+          "speed": [
+            30,
+            null
+          ]
+        }
+      }
+    },
+    {
+      "from": "gabumon",
+      "to": "frigimon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            32,
+            null
+          ],
+          "overfeed": [
+            3,
+            null
+          ],
+          "sleepDisturbances": [
+            0,
+            6
+          ]
+        }
+      ],
+      "bonus": {
+        "stats": {
+          "hp": [
+            30,
+            null
+          ]
+        }
+      }
+    },
+    {
+      "from": "gabumon",
+      "to": "vegiemon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            0,
+            4
+          ]
+        },
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "overfeed": [
+            0,
+            2
+          ]
+        },
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            5,
+            31
+          ],
+          "overfeed": [
+            3,
+            null
+          ],
+          "sleepDisturbances": [
+            5,
+            null
+          ]
+        },
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            32,
+            null
+          ],
+          "overfeed": [
+            3,
+            null
+          ],
+          "sleepDisturbances": [
+            7,
+            null
+          ]
+        }
+      ],
+      "fallback": true
+    },
+    {
+      "from": "elecmon",
+      "to": "angemon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            0,
+            3
+          ],
+          "training": [
+            48,
+            null
+          ]
+        }
+      ],
+      "bonus": {
+        "bond": [
+          70,
+          null
+        ]
+      }
+    },
+    {
+      "from": "elecmon",
+      "to": "birdramon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            0,
+            3
+          ],
+          "training": [
+            0,
+            47
+          ]
+        }
+      ]
+    },
+    {
+      "from": "elecmon",
+      "to": "frigimon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            8,
+            31
+          ],
+          "overfeed": [
+            0,
+            5
+          ],
+          "sleepDisturbances": [
+            5,
+            null
+          ]
+        }
+      ],
+      "bonus": {
+        "stats": {
+          "defence": [
+            25,
+            null
+          ]
+        }
+      }
+    },
+    {
+      "from": "elecmon",
+      "to": "whamon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            32,
+            null
+          ],
+          "overfeed": [
+            6,
+            null
+          ],
+          "sleepDisturbances": [
+            0,
+            4
+          ]
+        }
+      ],
+      "bonus": {
+        "stats": {
+          "hp": [
+            35,
+            null
+          ]
+        }
+      }
+    },
+    {
+      "from": "elecmon",
+      "to": "vegiemon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            0,
+            7
+          ]
+        },
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            8,
+            31
+          ],
+          "overfeed": [
+            6,
+            null
+          ]
+        },
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            8,
+            31
+          ],
+          "sleepDisturbances": [
+            0,
+            4
+          ]
+        },
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            32,
+            null
+          ],
+          "overfeed": [
+            0,
+            5
+          ]
+        },
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            32,
+            null
+          ],
+          "sleepDisturbances": [
+            5,
+            null
+          ]
+        }
+      ],
+      "fallback": true
+    },
+    {
+      "from": "greymon",
+      "to": "metalgreymon",
+      "anyOf": [
+        {
+          "battles": [
+            15,
+            null
+          ],
+          "winScore": [
+            9,
+            null
+          ],
+          "bond": [
+            40,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "from": "devimon",
+      "to": "metalgreymon",
+      "anyOf": [
+        {
+          "battles": [
+            15,
+            null
+          ],
+          "winScore": [
+            9,
+            null
+          ],
+          "bond": [
+            40,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "from": "airdramon",
+      "to": "metalgreymon",
+      "anyOf": [
+        {
+          "battles": [
+            15,
+            null
+          ],
+          "winScore": [
+            9,
+            null
+          ],
+          "bond": [
+            40,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "from": "tyrannomon",
+      "to": "mamemon",
+      "anyOf": [
+        {
+          "battles": [
+            15,
+            null
+          ],
+          "winScore": [
+            9,
+            null
+          ],
+          "bond": [
+            40,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "from": "meramon",
+      "to": "mamemon",
+      "anyOf": [
+        {
+          "battles": [
+            15,
+            null
+          ],
+          "winScore": [
+            9,
+            null
+          ],
+          "bond": [
+            40,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "from": "seadramon",
+      "to": "mamemon",
+      "anyOf": [
+        {
+          "battles": [
+            15,
+            null
+          ],
+          "winScore": [
+            9,
+            null
+          ],
+          "bond": [
+            40,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "from": "numemon",
+      "to": "monzaemon",
+      "anyOf": [
+        {
+          "battles": [
+            15,
+            null
+          ],
+          "winScore": [
+            9,
+            null
+          ],
+          "bond": [
+            40,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "from": "kabuterimon",
+      "to": "skullgreymon",
+      "anyOf": [
+        {
+          "battles": [
+            15,
+            null
+          ],
+          "winScore": [
+            9,
+            null
+          ],
+          "bond": [
+            40,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "from": "angemon",
+      "to": "skullgreymon",
+      "anyOf": [
+        {
+          "battles": [
+            15,
+            null
+          ],
+          "winScore": [
+            9,
+            null
+          ],
+          "bond": [
+            40,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "from": "birdramon",
+      "to": "skullgreymon",
+      "anyOf": [
+        {
+          "battles": [
+            15,
+            null
+          ],
+          "winScore": [
+            9,
+            null
+          ],
+          "bond": [
+            40,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "from": "garurumon",
+      "to": "metalmamemon",
+      "anyOf": [
+        {
+          "battles": [
+            15,
+            null
+          ],
+          "winScore": [
+            9,
+            null
+          ],
+          "bond": [
+            40,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "from": "frigimon",
+      "to": "metalmamemon",
+      "anyOf": [
+        {
+          "battles": [
+            15,
+            null
+          ],
+          "winScore": [
+            9,
+            null
+          ],
+          "bond": [
+            40,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "from": "whamon",
+      "to": "metalmamemon",
+      "anyOf": [
+        {
+          "battles": [
+            15,
+            null
+          ],
+          "winScore": [
+            9,
+            null
+          ],
+          "bond": [
+            40,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "from": "vegiemon",
+      "to": "vademon",
+      "anyOf": [
+        {
+          "battles": [
+            15,
+            null
+          ],
+          "winScore": [
+            9,
+            null
+          ],
+          "bond": [
+            40,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "from": "metalgreymon",
+      "to": "omegamon",
+      "kind": "dna",
+      "example": true,
+      "partner": {
+        "species": [
+          "metalmamemon"
+        ],
+        "consume": true
+      },
+      "anyOf": [
+        {
+          "bond": [
+            50,
+            null
+          ]
+        }
+      ],
+      "note": "EXAMPLE ONLY: Ver.1/2 have no canonical DNA digivolution. Triggered by the player from the partner slot, not by the timer."
+    }
+  ],
+  "evolutionRules": {
+    "pick": "random",
+    "bondWeighting": true,
+    "bonusRequiresBase": true,
+    "resetOnEvolve": [
+      "careMistakes",
+      "training",
+      "overfeed",
+      "sleepDisturbances"
+    ],
+    "carryOver": [
+      "battles",
+      "winScore",
+      "bond",
+      "stats"
+    ]
+  },
+  "time": {
+    "defaultSpeed": 60,
+    "speeds": [
+      {
+        "label": "1x (real time)",
+        "value": 1
+      },
+      {
+        "label": "60x (1 game hr = 1 real min)",
+        "value": 60
+      },
+      {
+        "label": "300x",
+        "value": 300
+      }
+    ],
+    "maxCatchUpGameHours": 72,
+    "startClockHour": 8
+  },
+  "care": {
+    "maxHearts": 4,
+    "hungerLossEveryHours": 4,
+    "strengthLossEveryHours": 6,
+    "poopEveryHours": 6,
+    "callWindowMinutes": 60,
+    "hungerCallFromStage": "baby2",
+    "meatWeight": 1,
+    "vitaminWeight": 2,
+    "vitaminStrength": 1,
+    "overfeedMinStage": "child",
+    "trainingWeightLoss": 1,
+    "trainingSuccessChance": 0.75,
+    "failedTrainingCountsVersions": [
+      1
+    ],
+    "trainingGains": {
+      "hp": {
+        "hp": 3
+      },
+      "attack": {
+        "attack": 3
+      },
+      "defence": {
+        "defence": 3
+      },
+      "speed": {
+        "speed": 3
+      },
+      "brains": {
+        "brains": 3
+      }
+    },
+    "sickFromPoops": 4,
+    "poopSicknessChancePerHour": 0.25,
+    "vitaminOverdoseForSickness": 3,
+    "injuryChanceOnLoss": 0.2,
+    "minStageForCareMistakes": "baby2",
+    "trainingRestoresStrength": 1
+  },
+  "bond": {
+    "start": 30,
+    "min": 0,
+    "max": 100,
+    "feedOnTime": 2,
+    "praise": 3,
+    "play": 3,
+    "win": 3,
+    "careMistake": -6,
+    "unfairScold": -5,
+    "fairScold": 1,
+    "medicine": 1,
+    "clean": 1,
+    "praiseCooldownMinutes": 60
+  },
+  "death": {
+    "emptyHeartsHours": 6,
+    "graceHours": 6,
+    "sickCountLimit": 10,
+    "injuredHours": 6,
+    "oldAgeCareMistakes": 5,
+    "oldAgeGraceHours": 12
+  },
+  "battle": {
+    "minStage": "child",
+    "randomness": 0.35,
+    "weights": {
+      "hp": 0.25,
+      "attack": 1,
+      "defence": 0.6,
+      "speed": 0.5,
+      "brains": 0.3
+    },
+    "winScoreMin": 0,
+    "winScoreMax": 15,
+    "winStatGain": {
+      "attack": 1
+    },
+    "strengthCost": 1
+  },
+  "startingStats": {
+    "baby1": {
+      "hp": 5,
+      "attack": 2,
+      "defence": 2,
+      "speed": 2,
+      "brains": 2
+    },
+    "baby2": {
+      "hp": 10,
+      "attack": 5,
+      "defence": 5,
+      "speed": 5,
+      "brains": 5
+    }
+  },
+  "dna": {
+    "enabled": true
+  }
+}
+</script>
+<script>
+/* Digimon raiser engine - pure game logic, no DOM. Works in browser (window.DigimonEngine) and Node (require). */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.DigimonEngine = factory();
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  "use strict";
+
+  var SAVE_VERSION = 1;
+  var STAT_KEYS = ["hp", "attack", "defence", "speed", "brains"];
+
+  function createEngine(rules, options) {
+    options = options || {};
+    var rng = options.rng || Math.random;
+    var state = null;
+    var listeners = [];
+
+    // ---------- helpers ----------
+    function stageIndex(id) {
+      for (var i = 0; i < rules.stages.length; i++) if (rules.stages[i].id === id) return i;
+      return -1;
+    }
+    function stageName(id) {
+      var i = stageIndex(id);
+      return i >= 0 ? rules.stages[i].name : id;
+    }
+    function sp(id) { return rules.species[id]; }
+    function cur() { return sp(state.species); }
+    function stageAtLeast(stageId, minId) { return stageIndex(stageId) >= stageIndex(minId); }
+    function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+    function inRange(v, r) {
+      if (!r) return true;
+      if (r[0] != null && v < r[0]) return false;
+      if (r[1] != null && v > r[1]) return false;
+      return true;
+    }
+    function hourOfDay() { return Math.floor(state.clock / 60) % 24; }
+    function emit(type, data) {
+      var ev = Object.assign({ type: type }, data || {});
+      state.events.push(ev);
+      for (var i = 0; i < listeners.length; i++) { try { listeners[i](ev); } catch (e) {} }
+      return ev;
+    }
+    function log(msg) {
+      state.log.push({ t: state.ageMinutes, msg: msg });
+      if (state.log.length > 60) state.log.shift();
+    }
+    function addBond(n) {
+      var b = rules.bond;
+      state.bond = clamp(state.bond + n, b.min, b.max);
+    }
+    function fmtDur(min) {
+      var h = Math.floor(min / 60), m = Math.round(min % 60);
+      return h > 0 ? h + "h " + m + "m" : m + "m";
+    }
+
+    // ---------- lifecycle ----------
+    function newGame(eggId, nowMs) {
+      var egg = null;
+      for (var i = 0; i < rules.eggs.length; i++) if (rules.eggs[i].id === eggId) egg = rules.eggs[i];
+      if (!egg) throw new Error("Unknown egg: " + eggId);
+      var speed = state && state.speed ? state.speed : rules.time.defaultSpeed;
+      var s0 = rules.startingStats.baby1;
+      state = {
+        saveVersion: SAVE_VERSION,
+        eggId: eggId,
+        version: egg.version,
+        species: eggId,
+        alive: true,
+        dead: false,
+        deathCause: null,
+        ageMinutes: 0,
+        stageMinutes: 0,
+        clock: rules.time.startClockHour * 60,
+        hunger: rules.care.maxHearts,
+        strength: rules.care.maxHearts,
+        hungerTimer: 0, strengthTimer: 0, poopTimer: 0,
+        weight: 5,
+        poops: 0,
+        sick: false, sickCount: 0, sickMinutes: 0,
+        injured: false, injuredMinutes: 0,
+        sleeping: false, lightsOff: false,
+        careMistakes: 0, training: 0, overfeed: 0, sleepDisturbances: 0,
+        overfeedLocked: false, vitaminOverdose: 0,
+        battles: 0, battlesByStage: {},
+        winScore: 0,
+        bond: rules.bond.start,
+        stats: Object.assign({}, s0),
+        call: null,
+        emptyHungerMinutes: 0, emptyStrengthMinutes: 0,
+        danger: {},
+        lastPraise: -99999,
+        speed: speed,
+        lastRealMs: nowMs != null ? nowMs : Date.now(),
+        partner: null,
+        history: [eggId],
+        log: [],
+        events: []
+      };
+      log(sp(eggId).name + " hatched!");
+      emit("hatch", { species: eggId });
+      return getState();
+    }
+
+    // ---------- conditions ----------
+    function metrics() {
+      return {
+        careMistakes: state.careMistakes,
+        training: state.training,
+        overfeed: state.overfeed,
+        sleepDisturbances: state.sleepDisturbances,
+        battles: state.battlesByStage.child || 0,
+        battlesTotal: state.battles,
+        winScore: state.winScore,
+        bond: state.bond,
+        weight: state.weight,
+        ageHours: state.ageMinutes / 60
+      };
+    }
+    function checkSet(set, m) {
+      var total = 0, met = 0, details = [];
+      Object.keys(set || {}).forEach(function (k) {
+        if (k === "stats") {
+          Object.keys(set.stats).forEach(function (sk) {
+            var ok = inRange(state.stats[sk] || 0, set.stats[sk]);
+            total++; if (ok) met++;
+            details.push({ label: statLabel(sk) + " " + rangeText(set.stats[sk]), met: ok, value: state.stats[sk] || 0 });
+          });
+          return;
+        }
+        if (k === "partnerBond") return; // handled by DNA
+        var ok2 = inRange(m[k] != null ? m[k] : 0, set[k]);
+        total++; if (ok2) met++;
+        details.push({ label: metricLabel(k) + " " + rangeText(set[k]), met: ok2, value: m[k] });
+      });
+      return { ok: total === 0 || met === total, total: total, met: met, details: details };
+    }
+    function metricLabel(k) {
+      return { careMistakes: "Care mistakes", training: "Training", overfeed: "Overfeeds", sleepDisturbances: "Sleep disturbances",
+        battles: "Battles (as Child)", battlesTotal: "Battles (total)", winScore: "Win score", bond: "Bond", weight: "Weight", ageHours: "Age (h)" }[k] || k;
+    }
+    function statLabel(k) { return { hp: "HP", attack: "Attack", defence: "Defence", speed: "Speed", brains: "Brains" }[k] || k; }
+    function rangeText(r) {
+      if (!r) return "";
+      var a = r[0], b = r[1];
+      if (a != null && b != null) return a === b ? "= " + a : a + "-" + b;
+      if (a != null) return a + "+";
+      if (b != null) return "0-" + b;
+      return "any";
+    }
+
+    // Evaluate one evolution entry against current state.
+    function evaluateEntry(entry, partner) {
+      var m = metrics();
+      var baseResults = (entry.anyOf && entry.anyOf.length ? entry.anyOf : [{}]).map(function (s) { return checkSet(s, m); });
+      var baseOk = baseResults.some(function (r) { return r.ok; });
+      var baseMetAny = baseResults.some(function (r) { return r.met > 0; });
+      var bonusRes = entry.bonus ? checkSet(entry.bonus, m) : null;
+      var bonusOk = false;
+      if (bonusRes && bonusRes.total > 0 && bonusRes.ok) {
+        if (!rules.evolutionRules.bonusRequiresBase) bonusOk = true;
+        else {
+          // the backbone condition is care mistakes: the bonus route only opens if the
+          // entry's care-mistake condition is met (or the entry has none)
+          var sets = entry.anyOf && entry.anyOf.length ? entry.anyOf : [{}];
+          var withCM = sets.filter(function (st) { return st.careMistakes; });
+          bonusOk = withCM.length ? withCM.some(function (st) { return inRange(m.careMistakes, st.careMistakes); }) : baseOk;
+        }
+      }
+      var partnerOk = true, partnerDetails = [];
+      if (entry.kind === "dna") {
+        var pr = entry.partner || {};
+        if (!partner) { partnerOk = false; partnerDetails.push({ label: "Partner in partner slot", met: false }); }
+        else {
+          if (pr.species && pr.species.length) {
+            var okS = pr.species.indexOf(partner.species) >= 0;
+            partnerOk = partnerOk && okS;
+            partnerDetails.push({ label: "Partner is " + pr.species.map(function (x) { return sp(x) ? sp(x).name : x; }).join(" / "), met: okS });
+          }
+          if (pr.stage) {
+            var okT = sp(partner.species) && sp(partner.species).stage === pr.stage;
+            partnerOk = partnerOk && okT;
+            partnerDetails.push({ label: "Partner stage " + stageName(pr.stage), met: !!okT });
+          }
+          if (pr.minBond != null) {
+            var okB = (partner.bond || 0) >= pr.minBond;
+            partnerOk = partnerOk && okB;
+            partnerDetails.push({ label: "Partner bond " + pr.minBond + "+", met: okB });
+          }
+        }
+      }
+      // best base alternative for display
+      var best = baseResults.slice().sort(function (a, b) { return (b.met - b.total) - (a.met - a.total) || b.met - a.met; })[0];
+      return {
+        entry: entry,
+        to: entry.to,
+        name: sp(entry.to) ? sp(entry.to).name : entry.to,
+        kind: entry.kind || "normal",
+        example: !!entry.example,
+        fallback: !!entry.fallback,
+        baseOk: baseOk,
+        bonusOk: bonusOk,
+        partnerOk: partnerOk,
+        qualifies: (baseOk || bonusOk) && partnerOk,
+        via: baseOk ? "vpet" : bonusOk ? "bonus" : null,
+        requirements: best.details,
+        alternatives: baseResults.length,
+        bonus: bonusRes ? bonusRes.details : [],
+        partner: partnerDetails
+      };
+    }
+
+    function timedEntries() {
+      return rules.evolutions.filter(function (e) { return e.from === state.species && e.kind !== "dna"; });
+    }
+    function dnaEntries() {
+      return rules.evolutions.filter(function (e) { return e.from === state.species && e.kind === "dna"; });
+    }
+
+    function possibleEvolutions() {
+      if (!state) return [];
+      return timedEntries().map(function (e) { return evaluateEntry(e); });
+    }
+    function possibleDna() {
+      if (!state) return [];
+      return dnaEntries().map(function (e) { return evaluateEntry(e, state.partner); });
+    }
+
+    function affinity(entry) {
+      if (entry.fallback) return -1;
+      var hasBond = false;
+      (entry.anyOf || []).forEach(function (s) { if (s.bond) hasBond = true; });
+      if (entry.bonus && entry.bonus.bond) hasBond = true;
+      return hasBond ? 1 : 0;
+    }
+    function pickRandom(evals) {
+      if (evals.length === 1) return evals[0];
+      var weights = evals.map(function (ev) {
+        if (!rules.evolutionRules.bondWeighting) return 1;
+        return Math.max(0.05, 1 + (state.bond / 100) * affinity(ev.entry));
+      });
+      var sum = weights.reduce(function (a, b) { return a + b; }, 0);
+      var r = rng() * sum;
+      for (var i = 0; i < evals.length; i++) { r -= weights[i]; if (r <= 0) return evals[i]; }
+      return evals[evals.length - 1];
+    }
+
+    function transform(to, reason) {
+      var from = state.species;
+      state.species = to;
+      state.stageMinutes = 0;
+      state.history.push(to);
+      (rules.evolutionRules.resetOnEvolve || []).forEach(function (k) { state[k] = 0; });
+      state.overfeedLocked = false;
+      state.call = null;
+      state.danger = {};
+      log(sp(from).name + " evolved into " + sp(to).name + "!" + (reason ? " (" + reason + ")" : ""));
+      emit("evolve", { from: from, to: to, reason: reason || "time" });
+    }
+
+    function tryEvolve() {
+      var entries = timedEntries();
+      if (!entries.length) return false;
+      var evals = entries.map(function (e) { return evaluateEntry(e); });
+      var normal = evals.filter(function (e) { return e.qualifies && !e.fallback; });
+      var pool = normal.length ? normal : evals.filter(function (e) { return e.qualifies && e.fallback; });
+      if (!pool.length) {
+        // Nothing qualifies. If a fallback entry exists, use it (V-Pet "other conditions" path).
+        var fb = evals.filter(function (e) { return e.fallback; });
+        var isAdult = cur().stage === "adult";
+        if (fb.length && !isAdult) pool = fb;
+        else {
+          if (!isAdult) log("No evolution matched; staying as " + cur().name + ".");
+          return false;
+        }
+      }
+      var chosen = pickRandom(pool);
+      transform(chosen.to, pool.length > 1 ? "random pick of " + pool.length + " qualifying" : null);
+      return true;
+    }
+
+    // ---------- care ----------
+    function isNight() {
+      var c = cur();
+      if (c.awakeFrom == null) return false;
+      var h = hourOfDay();
+      return h < c.awakeFrom || h >= c.awakeTo;
+    }
+    function startCall(type) {
+      if (state.call) return;
+      state.call = { type: type, minutes: 0 };
+      emit("call", { call: type });
+    }
+    function clearCall(type) {
+      if (state.call && (!type || state.call.type === type)) state.call = null;
+    }
+    function careMistake(why) {
+      if (!stageAtLeast(cur().stage, rules.care.minStageForCareMistakes)) return;
+      state.careMistakes++;
+      addBond(rules.bond.careMistake);
+      log("Care mistake: " + why + ".");
+      emit("careMistake", { why: why });
+    }
+    function wakeUp(disturbed) {
+      if (!state.sleeping) return;
+      state.sleeping = false;
+      if (disturbed) {
+        state.sleepDisturbances++;
+        log("Sleep disturbed (" + state.sleepDisturbances + ").");
+      }
+    }
+    function becomeSick(why) {
+      if (state.sick) return;
+      state.sick = true;
+      state.sickMinutes = 0;
+      state.sickCount++;
+      log("Got sick: " + why + ".");
+      emit("sick", { why: why });
+    }
+
+    function die(cause) {
+      state.alive = false;
+      state.dead = true;
+      state.deathCause = cause;
+      state.call = null;
+      log(cur().name + " died (" + cause + "). An egg is left behind.");
+      emit("death", { cause: cause, species: state.species });
+    }
+
+    // danger tracking with grace period
+    function dangerCheck(key, active, graceHours, cause) {
+      var d = state.danger;
+      if (active) {
+        if (d[key] == null) {
+          d[key] = 0;
+          log("Warning: " + cause + "! You have " + graceHours + " game hours to save it.");
+          emit("warning", { key: key, cause: cause });
+        } else {
+          d[key] += 1;
+          if (d[key] >= graceHours * 60) { die(cause); return; }
+        }
+      } else if (d[key] != null) {
+        delete d[key];
+        log("Recovered from danger: " + cause + ".");
+        emit("recovered", { key: key });
+      }
+    }
+
+    function minuteTick() {
+      if (!state.alive) return;
+      var care = rules.care, death = rules.death;
+      state.ageMinutes++;
+      state.stageMinutes++;
+      state.clock++;
+      var c = cur();
+      var prevNight = state._night;
+      var night = isNight();
+      state._night = night;
+
+      // sleep schedule
+      if (c.awakeFrom != null) {
+        if (night && !prevNight && !state.sleeping) {
+          if (state.lightsOff) { state.sleeping = true; }
+          else startCall("bedtime");
+        }
+        if (!night && prevNight) {
+          clearCall("bedtime");
+          if (state.sleeping) { state.sleeping = false; state.lightsOff = false; log(c.name + " woke up."); }
+        }
+        if (night && !state.sleeping && state.lightsOff) { state.sleeping = true; clearCall("bedtime"); }
+      }
+
+      if (!state.sleeping) {
+        // hearts drain
+        if (stageAtLeast(c.stage, care.hungerCallFromStage)) {
+          state.hungerTimer++;
+          if (state.hungerTimer >= care.hungerLossEveryHours * 60) {
+            state.hungerTimer = 0;
+            if (state.hunger > 0) { state.hunger--; if (state.hunger < care.maxHearts) state.overfeedLocked = false; }
+            if (state.hunger === 0) startCall("hunger");
+          }
+          state.strengthTimer++;
+          if (state.strengthTimer >= care.strengthLossEveryHours * 60) {
+            state.strengthTimer = 0;
+            if (state.strength > 0) state.strength--;
+            if (state.strength === 0) startCall("strength");
+          }
+        }
+        state.poopTimer++;
+        if (state.poopTimer >= care.poopEveryHours * 60) {
+          state.poopTimer = 0;
+          state.poops++;
+        }
+        // sickness from poop piles (checked hourly)
+        if (state.ageMinutes % 60 === 0 && state.poops >= care.sickFromPoops && !state.sick) {
+          if (rng() < care.poopSicknessChancePerHour) becomeSick("too much poop");
+        }
+      }
+
+      // empty hearts timers
+      state.emptyHungerMinutes = state.hunger === 0 ? state.emptyHungerMinutes + 1 : 0;
+      state.emptyStrengthMinutes = state.strength === 0 ? state.emptyStrengthMinutes + 1 : 0;
+
+      // calls
+      if (state.call) {
+        state.call.minutes++;
+        var win = state.call.type === "bedtime" ? care.callWindowMinutes : care.callWindowMinutes;
+        if (state.call.minutes >= win) {
+          var t = state.call.type;
+          state.call = null;
+          if (t === "bedtime") {
+            careMistake("didn't put it to bed in time");
+            state.sleeping = true; state.lightsOff = true;
+          } else {
+            careMistake(t + " call was ignored");
+          }
+        }
+      }
+      if (state.call && state.call.type === "hunger" && state.hunger > 0) clearCall("hunger");
+      if (state.call && state.call.type === "strength" && state.strength > 0) clearCall("strength");
+
+      // sickness / injury timers
+      if (state.sick) state.sickMinutes++;
+      if (state.injured) state.injuredMinutes++;
+
+      // death dangers (each has a grace period once triggered)
+      dangerCheck("hunger", state.emptyHungerMinutes >= death.emptyHeartsHours * 60, death.graceHours, "starving (hunger empty too long)");
+      if (!state.alive) return;
+      dangerCheck("strength", state.emptyStrengthMinutes >= death.emptyHeartsHours * 60, death.graceHours, "exhausted (strength empty too long)");
+      if (!state.alive) return;
+      dangerCheck("injured", state.injured && state.injuredMinutes >= death.injuredHours * 60, death.graceHours, "injured too long");
+      if (!state.alive) return;
+      dangerCheck("sick", state.sickCount >= death.sickCountLimit, death.graceHours, "sick too many times");
+      if (!state.alive) return;
+
+      // evolution time
+      var life = c.lifespanHours * 60;
+      if (state.stageMinutes >= life) {
+        var hasNext = timedEntries().length > 0;
+        if (hasNext) {
+          var evolved = tryEvolve();
+          if (evolved) return;
+        }
+        // past lifespan without evolving: old-age death if too many care mistakes
+        dangerCheck("oldage", state.careMistakes >= death.oldAgeCareMistakes, death.oldAgeGraceHours, "old age with too many care mistakes");
+      }
+    }
+
+    function advanceGameMinutes(mins) {
+      mins = Math.max(0, Math.floor(mins));
+      for (var i = 0; i < mins && state && state.alive; i++) minuteTick();
+      return getState();
+    }
+
+    // Advance by real elapsed time using current speed. speed = game minutes per real minute.
+    function advanceReal(ms) {
+      if (!state) return getState();
+      var gameMin = (ms / 60000) * state.speed;
+      state._frac = (state._frac || 0) + gameMin;
+      var whole = Math.floor(state._frac);
+      state._frac -= whole;
+      if (whole > 0) advanceGameMinutes(whole);
+      return getState();
+    }
+
+    // Call regularly (e.g. every second) and on page load. Uses wall clock.
+    function syncTime(nowMs) {
+      if (!state) return { caughtUpGameMinutes: 0 };
+      nowMs = nowMs != null ? nowMs : Date.now();
+      var elapsed = Math.max(0, nowMs - (state.lastRealMs || nowMs));
+      var gameMin = (elapsed / 60000) * state.speed;
+      var cap = rules.time.maxCatchUpGameHours * 60;
+      var skipped = 0;
+      if (gameMin > cap) { skipped = gameMin - cap; gameMin = cap; }
+      state._frac = (state._frac || 0) + gameMin;
+      var whole = Math.floor(state._frac);
+      state._frac -= whole;
+      if (whole > 0) advanceGameMinutes(whole);
+      state.lastRealMs = nowMs;
+      if (skipped > 0) log("Catch-up capped: " + fmtDur(skipped) + " of game time skipped.");
+      return { caughtUpGameMinutes: whole, skippedGameMinutes: Math.round(skipped) };
+    }
+
+    function setSpeed(v) {
+      v = Number(v);
+      if (!(v > 0)) return false;
+      state.speed = v;
+      return true;
+    }
+
+    // ---------- actions ----------
+    function result(ok, msg, extra) { return Object.assign({ ok: ok, message: msg }, extra || {}); }
+    function guard() {
+      if (!state) return result(false, "No game.");
+      if (!state.alive) return result(false, "It has died. Start a new egg.");
+      return null;
+    }
+    function disturbIfSleeping() {
+      if (state.sleeping) { wakeUp(true); state.lightsOff = false; return true; }
+      return false;
+    }
+
+    var actions = {
+      feedMeat: function () {
+        var g = guard(); if (g) return g;
+        disturbIfSleeping();
+        var max = rules.care.maxHearts;
+        if (state.hunger >= max) {
+          if (stageAtLeast(cur().stage, rules.care.overfeedMinStage) && !state.overfeedLocked) {
+            state.overfeed++;
+            state.overfeedLocked = true;
+            log("Overfed (" + state.overfeed + ").");
+            return result(true, "It's full but ate anyway. Overfeed " + state.overfeed + ".");
+          }
+          return result(false, "It refuses to eat more.");
+        }
+        state.hunger++;
+        state.weight += rules.care.meatWeight;
+        if (state.call && state.call.type === "hunger") { addBond(rules.bond.feedOnTime); clearCall("hunger"); }
+        else if (state.hunger >= max - 1) addBond(1);
+        return result(true, "Ate meat.");
+      },
+      feedVitamin: function () {
+        var g = guard(); if (g) return g;
+        disturbIfSleeping();
+        var max = rules.care.maxHearts;
+        state.weight += rules.care.vitaminWeight;
+        var wasFull = state.strength >= max;
+        if (state.strength < max) state.strength = Math.min(max, state.strength + rules.care.vitaminStrength);
+        if (state.call && state.call.type === "strength") { addBond(rules.bond.feedOnTime); clearCall("strength"); }
+        if (wasFull) state.vitaminOverdose++;
+        if (state.vitaminOverdose >= rules.care.vitaminOverdoseForSickness) {
+          state.vitaminOverdose = 0;
+          becomeSick("too many vitamins");
+          return result(true, "Too many vitamins... it got sick.");
+        }
+        return result(true, "Gave a vitamin.");
+      },
+      train: function (p) {
+        var g = guard(); if (g) return g;
+        var stat = (p && p.stat) || "attack";
+        if (STAT_KEYS.indexOf(stat) < 0) return result(false, "Unknown training type.");
+        disturbIfSleeping();
+        if (state.strength <= 0) return result(false, "No strength left to train. Give a vitamin.");
+        if (state.strength < rules.care.maxHearts) state.strength = Math.min(rules.care.maxHearts, state.strength + (rules.care.trainingRestoresStrength || 0));
+        if (state.strength > 0) clearCall("strength");
+        state.weight = Math.max(1, state.weight - rules.care.trainingWeightLoss);
+        var success = rng() < rules.care.trainingSuccessChance;
+        var counts = success || (rules.care.failedTrainingCountsVersions || []).indexOf(state.version) >= 0;
+        if (counts) state.training++;
+        if (success) {
+          var gains = rules.care.trainingGains[stat] || {};
+          Object.keys(gains).forEach(function (k) { state.stats[k] = (state.stats[k] || 0) + gains[k]; });
+          state.stats[stat] = state.stats[stat] || 0;
+        }
+        emit("train", { stat: stat, success: success });
+        return result(true, success ? "Training success! " + statLabel(stat) + " up." : "Training failed." + (counts ? " (still counts)" : ""), { success: success });
+      },
+      clean: function () {
+        var g = guard(); if (g) return g;
+        if (state.poops === 0) return result(false, "Nothing to clean.");
+        state.poops = 0;
+        addBond(rules.bond.clean);
+        return result(true, "Cleaned up.");
+      },
+      lights: function () {
+        var g = guard(); if (g) return g;
+        if (state.sleeping) {
+          wakeUp(true); state.lightsOff = false;
+          return result(true, "Lights on. It woke up.");
+        }
+        state.lightsOff = !state.lightsOff;
+        if (state.lightsOff && isNight()) {
+          state.sleeping = true;
+          var onTime = state.call && state.call.type === "bedtime";
+          clearCall("bedtime");
+          if (onTime) addBond(rules.bond.feedOnTime);
+          log("Went to sleep.");
+          return result(true, "Lights off. Good night!");
+        }
+        if (!state.lightsOff && state.call && state.call.type === "bedtime") { /* still awake */ }
+        return result(true, state.lightsOff ? "Lights off." : "Lights on.");
+      },
+      medicine: function () {
+        var g = guard(); if (g) return g;
+        if (!state.sick && !state.injured) return result(false, "It isn't sick or injured.");
+        state.sick = false; state.sickMinutes = 0;
+        state.injured = false; state.injuredMinutes = 0;
+        addBond(rules.bond.medicine);
+        return result(true, "Gave medicine. All better!");
+      },
+      praise: function () {
+        var g = guard(); if (g) return g;
+        if (state.ageMinutes - state.lastPraise < rules.bond.praiseCooldownMinutes) return result(false, "It's still happy from the last praise.");
+        state.lastPraise = state.ageMinutes;
+        addBond(rules.bond.praise);
+        return result(true, "Praised! Bond up.");
+      },
+      scold: function () {
+        var g = guard(); if (g) return g;
+        var fair = state.poops > 0 || state.sick || (state.call && state.call.type === "bedtime");
+        if (fair) { addBond(rules.bond.fairScold); return result(true, "Scolded it for misbehaving."); }
+        addBond(rules.bond.unfairScold);
+        log("Scolded unfairly. Bond down.");
+        return result(true, "Scolded unfairly... bond down.");
+      },
+      play: function () {
+        var g = guard(); if (g) return g;
+        disturbIfSleeping();
+        addBond(rules.bond.play);
+        return result(true, "Played together! Bond up.");
+      },
+      battle: function () {
+        var g = guard(); if (g) return g;
+        var b = rules.battle;
+        if (!stageAtLeast(cur().stage, b.minStage)) return result(false, "Too young to battle.");
+        disturbIfSleeping();
+        if (state.sick || state.injured) return result(false, "It's not well enough to battle.");
+        if (state.strength < b.strengthCost) return result(false, "Too tired to battle.");
+        state.strength -= b.strengthCost;
+        var myStage = cur().stage;
+        var pool = Object.keys(rules.species).filter(function (id) { return sp(id).stage === myStage && id !== "omegamon"; });
+        var oppId = pool[Math.floor(rng() * pool.length)] || state.species;
+        var stageIdx = stageIndex(myStage);
+        var oppBase = 6 + stageIdx * 9;
+        function power(stats) {
+          var w = b.weights, t = 0;
+          STAT_KEYS.forEach(function (k) { t += (stats[k] || 0) * (w[k] || 0); });
+          return t;
+        }
+        var mine = power(state.stats) * (1 + (rng() * 2 - 1) * b.randomness);
+        var oppStats = {};
+        STAT_KEYS.forEach(function (k) { oppStats[k] = oppBase * (0.8 + rng() * 0.4) * (k === "hp" ? 2 : 1); });
+        var theirs = power(oppStats) * (1 + (rng() * 2 - 1) * b.randomness);
+        var win = mine >= theirs;
+        state.battles++;
+        var st = cur().stage;
+        state.battlesByStage[st] = (state.battlesByStage[st] || 0) + 1;
+        if (win) {
+          state.winScore = Math.min(b.winScoreMax, state.winScore + 1);
+          addBond(rules.bond.win);
+          Object.keys(b.winStatGain || {}).forEach(function (k) { state.stats[k] = (state.stats[k] || 0) + b.winStatGain[k]; });
+        } else {
+          state.winScore = Math.max(b.winScoreMin, state.winScore - 1);
+          if (rng() < b.injuryChanceOnLoss) { state.injured = true; state.injuredMinutes = 0; log("Injured in battle."); }
+        }
+        var res = { win: win, opponent: oppId, opponentName: sp(oppId).name, opponentSprite: sp(oppId).sprite, myPower: Math.round(mine), oppPower: Math.round(theirs) };
+        log((win ? "Won" : "Lost") + " a battle against " + res.opponentName + ".");
+        emit("battle", res);
+        return result(true, (win ? "You won" : "You lost") + " against " + res.opponentName + "!", res);
+      },
+      setPartner: function (p) {
+        var g = guard(); if (g) return g;
+        if (!p || !sp(p.species)) return result(false, "Unknown partner species.");
+        state.partner = { species: p.species, bond: p.bond != null ? p.bond : 50, source: p.source || "slot" };
+        return result(true, "Partner slot: " + sp(p.species).name + ".");
+      },
+      storeSelfAsPartner: function () {
+        var g = guard(); if (g) return g;
+        state.partner = { species: state.species, bond: state.bond, source: "stored" };
+        return result(true, "Stored " + cur().name + " in the partner slot.");
+      },
+      clearPartner: function () {
+        if (!state) return result(false, "No game.");
+        state.partner = null;
+        return result(true, "Partner slot cleared.");
+      },
+      dna: function () {
+        var g = guard(); if (g) return g;
+        if (!rules.dna || !rules.dna.enabled) return result(false, "DNA digivolution is disabled.");
+        var evals = possibleDna();
+        if (!evals.length) return result(false, cur().name + " has no DNA digivolution.");
+        var ok = evals.filter(function (e) { return e.qualifies; });
+        if (!ok.length) return result(false, "DNA requirements not met.", { options: evals });
+        var chosen = pickRandom(ok);
+        var partnerName = state.partner ? sp(state.partner.species).name : "?";
+        var consume = !chosen.entry.partner || chosen.entry.partner.consume !== false;
+        if (consume) state.partner = null;
+        transform(chosen.to, "DNA with " + partnerName);
+        return result(true, "DNA digivolution! Became " + sp(chosen.to).name + ".", { to: chosen.to });
+      }
+    };
+
+    function refreshDangers() {
+      if (!state || !state.alive) return;
+      var death = rules.death, d = state.danger;
+      if (state.hunger > 0) state.emptyHungerMinutes = 0;
+      if (state.strength > 0) state.emptyStrengthMinutes = 0;
+      var checks = {
+        hunger: state.hunger === 0 && state.emptyHungerMinutes >= death.emptyHeartsHours * 60,
+        strength: state.strength === 0 && state.emptyStrengthMinutes >= death.emptyHeartsHours * 60,
+        injured: state.injured && state.injuredMinutes >= death.injuredHours * 60,
+        sick: state.sickCount >= death.sickCountLimit
+      };
+      Object.keys(checks).forEach(function (k) { if (!checks[k] && d[k] != null) { delete d[k]; log("Recovered from danger."); emit("recovered", { key: k }); } });
+    }
+    function act(name, payload) {
+      if (!actions[name]) return result(false, "Unknown action: " + name);
+      var r = actions[name](payload);
+      refreshDangers();
+      return r;
+    }
+
+    // ---------- views / persistence ----------
+    function warnings() {
+      if (!state || !state.alive) return [];
+      var out = [];
+      var labels = {
+        hunger: "Starving", strength: "Exhausted", injured: "Injured too long", sick: "Sick too many times", oldage: "Old age"
+      };
+      Object.keys(state.danger).forEach(function (k) {
+        var grace = (k === "oldage" ? rules.death.oldAgeGraceHours : rules.death.graceHours) * 60;
+        out.push({ key: k, label: labels[k] || k, minutesLeft: Math.max(0, grace - state.danger[k]) });
+      });
+      if (state.hunger === 0) out.push({ key: "hungerEmpty", label: "Hunger empty", minutesLeft: null, soft: true });
+      if (state.strength === 0) out.push({ key: "strengthEmpty", label: "Strength empty", minutesLeft: null, soft: true });
+      if (state.sick) out.push({ key: "sickNow", label: "Sick", minutesLeft: null, soft: true });
+      if (state.injured) out.push({ key: "injuredNow", label: "Injured", minutesLeft: null, soft: true });
+      return out;
+    }
+
+    function getStatus() {
+      if (!state) return null;
+      var c = cur();
+      var h = hourOfDay(), mi = state.clock % 60;
+      return {
+        species: state.species,
+        name: c.name,
+        stage: c.stage,
+        stageName: stageName(c.stage),
+        attribute: c.attribute,
+        version: state.version,
+        sprite: c.sprite,
+        alive: state.alive,
+        deathCause: state.deathCause,
+        ageHours: Math.floor(state.ageMinutes / 60),
+        ageDays: Math.floor(state.ageMinutes / 1440),
+        stageHours: Math.floor(state.stageMinutes / 60),
+        evolveInHours: Math.max(0, Math.ceil((c.lifespanHours * 60 - state.stageMinutes) / 60)),
+        hasNextEvolution: timedEntries().length > 0,
+        clock: (h < 10 ? "0" : "") + h + ":" + (mi < 10 ? "0" : "") + mi,
+        night: isNight(),
+        weight: state.weight,
+        hunger: state.hunger, strength: state.strength, maxHearts: rules.care.maxHearts,
+        poops: state.poops, sick: state.sick, sickCount: state.sickCount, injured: state.injured,
+        sleeping: state.sleeping, lightsOff: state.lightsOff,
+        call: state.call ? state.call.type : null,
+        careMistakes: state.careMistakes, training: state.training, overfeed: state.overfeed, sleepDisturbances: state.sleepDisturbances,
+        battles: state.battles, battlesAsChild: state.battlesByStage.child || 0, winScore: state.winScore,
+        bond: state.bond, stats: Object.assign({}, state.stats),
+        speed: state.speed,
+        partner: state.partner ? Object.assign({}, state.partner, { name: sp(state.partner.species).name }) : null,
+        warnings: warnings(),
+        history: state.history.slice(),
+        log: state.log.slice(-12)
+      };
+    }
+
+    function getState() { return state ? JSON.parse(JSON.stringify(state)) : null; }
+    function serialize() { return JSON.stringify({ saveVersion: SAVE_VERSION, state: state }); }
+    function load(json) {
+      var data = typeof json === "string" ? JSON.parse(json) : json;
+      if (!data || !data.state || !sp(data.state.species)) return false;
+      state = data.state;
+      if (!state.events) state.events = [];
+      if (!state.danger) state.danger = {};
+      return true;
+    }
+    function drainEvents() { if (!state) return []; var e = state.events; state.events = []; return e; }
+    function on(fn) { listeners.push(fn); return function () { listeners = listeners.filter(function (f) { return f !== fn; }); }; }
+
+    return {
+      rules: rules,
+      newGame: newGame,
+      act: act,
+      advanceGameMinutes: advanceGameMinutes,
+      advanceReal: advanceReal,
+      syncTime: syncTime,
+      setSpeed: setSpeed,
+      getState: getState,
+      getStatus: getStatus,
+      possibleEvolutions: possibleEvolutions,
+      possibleDna: possibleDna,
+      serialize: serialize,
+      load: load,
+      drainEvents: drainEvents,
+      on: on,
+      hasGame: function () { return !!state; },
+      stageName: stageName
+    };
+  }
+
+  return { createEngine: createEngine, SAVE_VERSION: SAVE_VERSION };
+});
+</script>
+<script>
+(function(){
+  "use strict";
+  var RULES = JSON.parse(document.getElementById("rules-data").textContent);
+  var SAVE_KEY = "digimon-raiser-save-v1";
+  var engine = DigimonEngine.createEngine(RULES);
+  var $ = function(id){ return document.getElementById(id); };
+
+  // ---------- storage ----------
+  function save(){
+    try{ if(engine.hasGame()) localStorage.setItem(SAVE_KEY, JSON.stringify({ savedAt: Date.now(), data: engine.serialize() })); }catch(e){}
+  }
+  function loadSave(){
+    try{
+      var raw = localStorage.getItem(SAVE_KEY); if(!raw) return null;
+      var obj = JSON.parse(raw);
+      return engine.load(obj.data) ? obj : null;
+    }catch(e){ return null; }
+  }
+
+  // ---------- sprites (original placeholder pixel art) ----------
+  var SHAPES = {
+    blob:      ["......####......","....########....","...##########...","..############..",".##############.",".##############.",".##############.","..############..","...##########...","....########...."],
+    dino:      ["........#####...","........#...#...","........#####.#.","...##########...","..############..",".##.##########..",".#.###########..","...###########..","...###....###...","...##......##..."],
+    amphibian: ["..##......##....","..###....###....",".##############.","################",".##############.","..############..","..###......###..",".###........###."],
+    demon:     ["#....####....#..","##..######..##..",".############...","..##.####.##....","..##########....",".############.#.","##############..",".############...","...###..###.....","...##....##....."],
+    flame:    [".......##.......","......####......",".....######.....","..#.########.#..","..############..",".##############.","..############..","...##########...","....###..###....","...###....###..."],
+    serpent:  ["..........####..","..........#..#..","..........####..",".........###....","........###.....","..#######.......",".#########......","###########.....","..#########.....","....#####......."],
+    slug:     ["................","...##########...","..############..",".##############.","################","################",".##############.","................"],
+    cyborg:   ["........#####...","........##.##.#.","...##########...","..############..",".##.##########..","...###########..","...###....###...",".####......####."],
+    round:    [".....######.....","...##########...","..############..",".##############.",".##############.",".##############.","..############..","...##########...",".....######....."],
+    bear:     [".###........###.",".####......####.","..############..",".##############.",".##############.",".##############.","..############..","...###....###..."],
+    quad:     ["..#.........#...","..##.......##...","..############..",".##############.","###############.","..############..","..###......###..","..##........##.."],
+    bug:      ["#....####....#..",".#..######..#...",".############...","##############..",".##############.","..############..","...###....###..."],
+    angel:    ["......####......","......#..#......","##....####....##","####.######.####","######.##.######",".####.####.####.","......####......","......##.##....."],
+    bird:     [".........###....","........#####...",".......####.....","##...#######....",".###.########...","..###########...","...#########....","....###..###...."],
+    whale:    ["................","..###########...","###############.","################","###############.","..###########...",".....##........."],
+    plant:    ["....##..##......","...########.....","..##########....",".############...","..##########....","...###..###.....","..###....###...."],
+    skeleton: ["........#####...","........#.#.#...","........#####...","...#.#######....","..###########...","...#.#######....",".....##..##.....","....###..###...."],
+    alien:    ["...##########...","..############..",".####.####.####.",".##############.","..############..","....###..###....","...##......##..."],
+    knight:   ["......####......",".....######.....","##...######...##","###.########.###",".##############.","...##########...","....###..###....","...###....###..."]
+  };
+  function shade(hex, amt){
+    var n = parseInt(hex.slice(1),16), r=(n>>16)&255, g=(n>>8)&255, b=n&255;
+    r=Math.max(0,Math.min(255,r+amt)); g=Math.max(0,Math.min(255,g+amt)); b=Math.max(0,Math.min(255,b+amt));
+    return "#" + ((1<<24)+(r<<16)+(g<<8)+b).toString(16).slice(1);
+  }
+  function spriteSVG(sprite, opts){
+    opts = opts || {};
+    var rows = SHAPES[sprite.shape] || SHAPES.blob;
+    var w = rows[0].length, h = rows.length, px = 6, out = "";
+    var color = sprite.color || "#888";
+    for (var y=0;y<h;y++) for (var x=0;x<w;x++){
+      if (rows[y][x] !== "#") continue;
+      var edge = (y===0 || rows[y-1][x] !== "#") || (x===0 || rows[y][x-1] !== "#");
+      out += '<rect x="'+(x*px)+'" y="'+(y*px+6)+'" width="'+px+'" height="'+px+'" fill="'+(edge ? shade(color,35) : color)+'"/>';
+    }
+    // eyes
+    var eyeY = 6 + Math.floor(h*0.3)*px, ex1, ex2;
+    if (sprite.shape === "serpent" || sprite.shape === "dino" || sprite.shape === "cyborg" || sprite.shape === "skeleton" || sprite.shape === "bird"){ ex1 = 11*px; ex2 = 11*px; }
+    else { ex1 = Math.floor(w*0.35)*px; ex2 = Math.floor(w*0.62)*px; }
+    var eyes = opts.sleeping
+      ? '<rect x="'+ex1+'" y="'+(eyeY+3)+'" width="8" height="2" fill="#1d1d1d"/>' + (ex1!==ex2?'<rect x="'+ex2+'" y="'+(eyeY+3)+'" width="8" height="2" fill="#1d1d1d"/>':'')
+      : '<rect x="'+ex1+'" y="'+eyeY+'" width="6" height="7" fill="#fff"/><rect x="'+(ex1+2)+'" y="'+(eyeY+2)+'" width="3" height="4" fill="#1d1d1d"/>' +
+        (ex1!==ex2 ? '<rect x="'+ex2+'" y="'+eyeY+'" width="6" height="7" fill="#fff"/><rect x="'+(ex2+2)+'" y="'+(eyeY+2)+'" width="3" height="4" fill="#1d1d1d"/>' : '');
+    var flip = opts.flip ? ' transform="translate('+(w*px)+',0) scale(-1,1)"' : '';
+    return '<svg viewBox="0 0 '+(w*px)+' '+(h*px+12)+'" shape-rendering="crispEdges"><g'+flip+'>'+out+eyes+'</g></svg>';
+  }
+
+  // ---------- wandering ----------
+  var pos = { x: 120, y: 110, tx: 120, ty: 110, dir: 1 };
+  function monEl(){ return document.querySelector("#spriteLayer .mon"); }
+  function pickTarget(){
+    var scr = $("screen");
+    pos.tx = 10 + Math.random() * Math.max(10, scr.clientWidth - 140);
+    pos.ty = 40 + Math.random() * Math.max(10, scr.clientHeight - 190);
+  }
+  setInterval(pickTarget, 3500);
+  function animate(){
+    var el = monEl();
+    if (el){
+      var st = engine.hasGame() ? engine.getStatus() : null;
+      if (st && st.alive && !st.sleeping){
+        var dx = pos.tx - pos.x, dy = pos.ty - pos.y;
+        pos.x += dx * 0.02; pos.y += dy * 0.02;
+        if (Math.abs(dx) > 2) pos.dir = dx < 0 ? -1 : 1;
+      }
+      el.style.transform = "translate("+pos.x+"px,"+pos.y+"px)";
+    }
+    requestAnimationFrame(animate);
+  }
+  requestAnimationFrame(animate);
+
+  // ---------- rendering ----------
+  var lastSpriteKey = "";
+  function hearts(n, max){ var s=""; for(var i=0;i<max;i++) s += i<n ? "♥" : "♡"; return s; }
+  function setBanner(msg, warn){ var b=$("banner"); b.textContent = msg; b.className = "banner" + (warn ? " warn" : ""); }
+
+  function render(){
+    var has = engine.hasGame();
+    var st = has ? engine.getStatus() : null;
+    $("eggScreen").classList.toggle("hidden", has && st.alive);
+    if (!has){ $("spriteLayer").innerHTML = ""; renderStatus(null); return; }
+    if (!st.alive){
+      $("spriteLayer").innerHTML = "";
+      $("eggScreen").querySelector("b").textContent = st.name + " died (" + st.deathCause + "). An egg was left behind.";
+      renderStatus(st);
+      handleEvents();
+      return;
+    }
+    $("eggScreen").querySelector("b").textContent = "Choose an egg";
+    var key = st.species + "|" + st.sleeping + "|" + (pos.dir<0);
+    var el = monEl();
+    if (!el){ $("spriteLayer").innerHTML = '<div class="mon"><div class="bob"></div></div>'; el = monEl(); lastSpriteKey=""; }
+    if (key !== lastSpriteKey){
+      el.querySelector(".bob").innerHTML = spriteSVG(st.sprite, { sleeping: st.sleeping, flip: pos.dir<0 }) + '<div class="lbl">' + st.name + '</div>' + (st.sleeping ? '<div class="zzz">z z Z</div>' : '');
+      el.className = "mon" + (st.sleeping ? " sleeping" : "");
+      lastSpriteKey = key;
+    }
+    var scr = $("screen");
+    scr.classList.toggle("night", st.night && !st.lightsOff);
+    scr.classList.toggle("lightsout", st.lightsOff);
+    $("callIcon").innerHTML = st.call ? '<span class="call" title="'+st.call+'">❗</span>' : (st.poops ? "💩".repeat(Math.min(st.poops,4)) : "");
+    var danger = st.warnings.filter(function(w){ return !w.soft; });
+    $("skullIcon").innerHTML = danger.length ? '<span class="skull" title="danger">☠️</span>' : (st.sick ? "🤒" : st.injured ? "🤕" : "");
+    $("clockIcon").textContent = st.clock + (st.sleeping ? " 💤" : "");
+    if (danger.length){
+      var d = danger[0];
+      setBanner("☠️ " + d.label + "! About " + Math.ceil(d.minutesLeft/60) + " game h left to save it", true);
+    } else if (st.call){
+      setBanner("❗ It is calling: " + ({hunger:"hungry", strength:"needs strength", bedtime:"bedtime"})[st.call]);
+    }
+    renderStatus(st);
+    handleEvents();
+  }
+
+  function renderStatus(st){
+    if (!st){ $("stats").innerHTML = ""; return; }
+    var rows = [
+      ["Digimon", st.name], ["Stage", st.stageName], ["Attribute", st.attribute], ["Version", st.version || "-"],
+      ["Age", st.ageDays + "d " + (st.ageHours % 24) + "h"], ["Weight", st.weight + "g"],
+      ["Hunger", hearts(st.hunger, st.maxHearts)], ["Strength", hearts(st.strength, st.maxHearts)],
+      ["Care mistakes", st.careMistakes], ["Training", st.training], ["Overfeeds", st.overfeed], ["Sleep disturbances", st.sleepDisturbances],
+      ["Bond", st.bond + "/100"], ["Battles", st.battles + " (Child: " + st.battlesAsChild + ")"], ["Win score", st.winScore],
+      ["HP", st.stats.hp], ["Attack", st.stats.attack], ["Defence", st.stats.defence], ["Speed", st.stats.speed], ["Brains", st.stats.brains],
+      ["Poops", st.poops], ["Sick / injured", (st.sick?"sick ":"") + (st.injured?"injured":"") + (!st.sick && !st.injured ? "no" : "") + " (sick count " + st.sickCount + ")"],
+      ["Next evolution check", st.hasNextEvolution ? "in ~" + st.evolveInHours + " game h" : "none (final for timer)"],
+      ["Partner slot", st.partner ? st.partner.name : "empty"]
+    ];
+    $("stats").innerHTML = rows.map(function(r){ return "<div><span>"+r[0]+"</span><b>"+r[1]+"</b></div>"; }).join("");
+
+    var evos = st.alive ? engine.possibleEvolutions() : [];
+    var html = "";
+    if (!st.alive) html = '<span class="muted">It died. Choose a new egg.</span>';
+    else if (!evos.length) html = '<span class="muted">No timed evolution from here.</span>';
+    else html = evos.map(function(e){
+      var reqs = e.requirements.map(function(r){ return '<span class="req '+(r.met?"ok":"no")+'">'+(r.met?"✓":"✗")+" "+r.label+" (now "+fmt(r.value)+")</span>"; }).join("");
+      var bonus = e.bonus.length ? '<div class="muted" style="margin-top:3px">or bond/stats route: ' + e.bonus.map(function(r){ return '<span class="req '+(r.met?"ok":"no")+'">'+(r.met?"✓":"✗")+" "+r.label+" (now "+fmt(r.value)+")</span>"; }).join("") + '</div>' : "";
+      var alt = e.alternatives > 1 ? ' <span class="muted">(any of ' + e.alternatives + ' condition sets; best shown)</span>' : "";
+      return '<div class="evo-item'+(e.qualifies?" q":"")+(e.fallback?" fb":"")+'"><b>'+(e.qualifies?"★ ":"")+e.name+'</b>'+(e.fallback?' <span class="muted">[fallback]</span>':"")+(e.qualifies?' <span class="muted">qualifies via '+(e.via==="bonus"?"bond/stats":"V-Pet rules")+'</span>':"")+alt+'<div>'+reqs+'</div>'+bonus+'</div>';
+    }).join("") + '<div class="muted">★ = qualifies right now. If several qualify when the timer ends, one is picked at random (weighted a little by bond).</div>';
+    $("evoList").innerHTML = html;
+
+    var dna = st.alive ? engine.possibleDna() : [];
+    $("dnaInfo").innerHTML = dna.length ? dna.map(function(e){
+      var all = e.requirements.concat(e.bonus, e.partner);
+      return "<b>" + e.name + (e.example ? " [example]" : "") + "</b>: " + all.map(function(r){ return '<span class="req '+(r.met?"ok":"no")+'">'+(r.met?"✓":"✗")+" "+r.label+"</span>"; }).join("");
+    }).join("<br>") : (st.alive ? st.name + " has no DNA digivolution." : "");
+
+    $("log").innerHTML = st.log.slice().reverse().map(function(l){ return "<div>" + Math.floor(l.t/60) + "h: " + escapeHtml(l.msg) + "</div>"; }).join("");
+  }
+  function fmt(v){ return typeof v === "number" ? Math.round(v*10)/10 : v; }
+  function escapeHtml(s){ return String(s).replace(/[&<>"]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+
+  function handleEvents(){
+    var evs = engine.drainEvents();
+    evs.forEach(function(ev){
+      if (ev.type === "evolve"){
+        $("flash").classList.remove("on"); void $("flash").offsetWidth; $("flash").classList.add("on");
+        var m = monEl(); if (m) { m.classList.add("evo"); setTimeout(function(){ m.classList.remove("evo"); }, 1600); }
+        lastSpriteKey = "";
+        setBanner("✨ Evolved into " + RULES.species[ev.to].name + "! ✨");
+      } else if (ev.type === "death"){
+        setBanner("It died: " + ev.cause, true); save();
+      } else if (ev.type === "warning"){
+        setBanner("☠️ Warning: " + ev.cause, true);
+      }
+    });
+  }
+
+  // ---------- actions ----------
+  function closeBoxes(){ ["feedBox","trainBox","dnaBox"].forEach(function(id){ $(id).classList.remove("on"); }); }
+  function doAct(name, payload){
+    var r = engine.act(name, payload);
+    if (r && r.message && !(r.opponent)) setBanner(r.message);
+    if (name === "battle" && r.ok) showBattle(r);
+    render(); save();
+    return r;
+  }
+  function showBattle(r){
+    var bv = $("battleView");
+    var me = engine.getStatus();
+    bv.innerHTML = '<div class="mon">' + spriteSVG(me.sprite) + '<div class="lbl">' + me.name + '</div></div><div class="vs">VS</div><div class="mon">' + spriteSVG(r.opponentSprite, {flip:true}) + '<div class="lbl">' + r.opponentName + '</div></div>';
+    bv.classList.remove("hidden");
+    setBanner((r.win ? "🏆 Won" : "💥 Lost") + " against " + r.opponentName + "! (" + r.myPower + " vs " + r.oppPower + ")");
+    setTimeout(function(){ bv.classList.add("hidden"); }, 1800);
+  }
+
+  document.addEventListener("click", function(e){
+    var t = e.target.closest("button"); if(!t) return;
+    if (t.dataset.train){ doAct("train", { stat: t.dataset.train }); return; }
+    var a = t.dataset.act; if(!a) return;
+    if (a === "feedMenu"){ var on = $("feedBox").classList.contains("on"); closeBoxes(); if(!on) $("feedBox").classList.add("on"); return; }
+    if (a === "trainMenu"){ var on2 = $("trainBox").classList.contains("on"); closeBoxes(); if(!on2) $("trainBox").classList.add("on"); return; }
+    if (a === "dnaMenu"){ var on3 = $("dnaBox").classList.contains("on"); closeBoxes(); if(!on3) $("dnaBox").classList.add("on"); return; }
+    if (a === "closeBoxes"){ closeBoxes(); return; }
+    if (a === "status"){ $("statusPanel").scrollIntoView({behavior:"smooth"}); return; }
+    if (a === "newEgg"){ if (!engine.hasGame() || !engine.getStatus().alive || confirm("Start a new egg? Current progress will be lost.")) { showEggScreen(); } return; }
+    if (a === "setPartner"){ doAct("setPartner", { species: $("partnerSelect").value }); return; }
+    doAct(a);
+  });
+
+  function showEggScreen(){
+    $("eggScreen").classList.remove("hidden");
+    $("spriteLayer").innerHTML = "";
+  }
+  function startEgg(id){
+    engine.newGame(id, Date.now());
+    $("eggScreen").classList.add("hidden");
+    lastSpriteKey = "";
+    setBanner(RULES.species[id].name + " hatched!");
+    render(); save();
+  }
+  $("eggV1").onclick = function(){ startEgg("botamon"); };
+  $("eggV2").onclick = function(){ startEgg("punimon"); };
+  $("continueBtn").onclick = function(){ $("eggScreen").classList.add("hidden"); render(); };
+
+  // partner options: any species except eggs/babies
+  (function(){
+    var sel = $("partnerSelect");
+    Object.keys(RULES.species).forEach(function(id){
+      var s = RULES.species[id];
+      if (s.stage === "baby1" || s.stage === "baby2") return;
+      var o = document.createElement("option"); o.value = id; o.textContent = s.name + " (" + engine.stageName(s.stage) + ")";
+      sel.appendChild(o);
+    });
+    sel.value = "metalmamemon";
+  })();
+
+  // speed
+  (function(){
+    var sel = $("speedSel");
+    RULES.time.speeds.forEach(function(s){ var o = document.createElement("option"); o.value = s.value; o.textContent = s.label; sel.appendChild(o); });
+    sel.onchange = function(){ if (engine.hasGame()){ engine.syncTime(Date.now()); engine.setSpeed(Number(sel.value)); save(); } render(); updateSpeedNote(); };
+  })();
+  function updateSpeedNote(){
+    if (!engine.hasGame()) return;
+    var sp = engine.getStatus().speed;
+    $("speedSel").value = String(sp);
+    $("speedNote").textContent = "1 real min = " + (sp/60 >= 1 ? (Math.round(sp/60*10)/10) + " game h" : Math.round(sp) + " game min");
+  }
+
+  // ---------- boot ----------
+  var saved = loadSave();
+  if (saved){
+    var res = engine.syncTime(Date.now());
+    $("eggScreen").classList.add("hidden");
+    var st = engine.getStatus();
+    if (!st.alive) showEggScreen();
+    if (res.caughtUpGameMinutes > 5) setBanner("Welcome back! Caught up " + Math.round(res.caughtUpGameMinutes/60) + " game h" + (res.skippedGameMinutes ? " (capped)" : "") + ".");
+  }
+  updateSpeedNote();
+  render();
+
+  setInterval(function(){
+    if (!engine.hasGame()) return;
+    engine.syncTime(Date.now());
+    render();
+  }, 1000);
+  setInterval(save, 5000);
+  window.addEventListener("pagehide", save);
+  document.addEventListener("visibilitychange", function(){ if (document.hidden) save(); else if (engine.hasGame()) { engine.syncTime(Date.now()); render(); } });
+})();
+</script>
+</body>
+</html>

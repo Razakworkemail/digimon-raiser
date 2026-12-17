@@ -1,0 +1,1615 @@
+{
+  "meta": {
+    "title": "Digimon raiser prototype rules",
+    "note": "Own data for this prototype, based on the V-Pet Ver.1 and Ver.2 evolution conditions. Ranges are [min, max], inclusive; null means no limit. Times are game hours/minutes."
+  },
+  "stages": [
+    {
+      "id": "baby1",
+      "name": "Baby I"
+    },
+    {
+      "id": "baby2",
+      "name": "Baby II"
+    },
+    {
+      "id": "child",
+      "name": "Child"
+    },
+    {
+      "id": "adult",
+      "name": "Adult"
+    },
+    {
+      "id": "perfect",
+      "name": "Perfect"
+    },
+    {
+      "id": "ultimate",
+      "name": "Ultimate"
+    },
+    {
+      "id": "superUltimate",
+      "name": "Super Ultimate"
+    }
+  ],
+  "eggs": [
+    {
+      "id": "botamon",
+      "version": 1,
+      "label": "Version 1 egg (Botamon)"
+    },
+    {
+      "id": "punimon",
+      "version": 2,
+      "label": "Version 2 egg (Punimon)"
+    }
+  ],
+  "species": {
+    "botamon": {
+      "name": "Botamon",
+      "stage": "baby1",
+      "attribute": "Free",
+      "version": 1,
+      "lifespanHours": 1,
+      "awakeFrom": null,
+      "awakeTo": null,
+      "sprite": {
+        "shape": "blob",
+        "color": "#3b3b4f"
+      }
+    },
+    "koromon": {
+      "name": "Koromon",
+      "stage": "baby2",
+      "attribute": "Free",
+      "version": 1,
+      "lifespanHours": 44,
+      "awakeFrom": 8,
+      "awakeTo": 19,
+      "sprite": {
+        "shape": "blob",
+        "color": "#f4a6c8"
+      }
+    },
+    "agumon": {
+      "name": "Agumon",
+      "stage": "child",
+      "attribute": "Vaccine",
+      "version": 1,
+      "lifespanHours": 76,
+      "awakeFrom": 8,
+      "awakeTo": 19,
+      "sprite": {
+        "shape": "dino",
+        "color": "#f2b632"
+      }
+    },
+    "betamon": {
+      "name": "Betamon",
+      "stage": "child",
+      "attribute": "Virus",
+      "version": 1,
+      "lifespanHours": 76,
+      "awakeFrom": 9,
+      "awakeTo": 20,
+      "sprite": {
+        "shape": "amphibian",
+        "color": "#7cc36a"
+      }
+    },
+    "greymon": {
+      "name": "Greymon",
+      "stage": "adult",
+      "attribute": "Vaccine",
+      "version": 1,
+      "lifespanHours": 116,
+      "awakeFrom": 8,
+      "awakeTo": 20,
+      "sprite": {
+        "shape": "dino",
+        "color": "#e8742c"
+      }
+    },
+    "tyrannomon": {
+      "name": "Tyrannomon",
+      "stage": "adult",
+      "attribute": "Data",
+      "version": 1,
+      "lifespanHours": 76,
+      "awakeFrom": 8,
+      "awakeTo": 21,
+      "sprite": {
+        "shape": "dino",
+        "color": "#d8453a"
+      }
+    },
+    "devimon": {
+      "name": "Devimon",
+      "stage": "adult",
+      "attribute": "Virus",
+      "version": 1,
+      "lifespanHours": 108,
+      "awakeFrom": 9,
+      "awakeTo": 21,
+      "sprite": {
+        "shape": "demon",
+        "color": "#3a3a55"
+      }
+    },
+    "meramon": {
+      "name": "Meramon",
+      "stage": "adult",
+      "attribute": "Data",
+      "version": 1,
+      "lifespanHours": 76,
+      "awakeFrom": 8,
+      "awakeTo": 21,
+      "sprite": {
+        "shape": "flame",
+        "color": "#f0602a"
+      }
+    },
+    "airdramon": {
+      "name": "Airdramon",
+      "stage": "adult",
+      "attribute": "Vaccine",
+      "version": 1,
+      "lifespanHours": 108,
+      "awakeFrom": 8,
+      "awakeTo": 21,
+      "sprite": {
+        "shape": "serpent",
+        "color": "#7fb8e6"
+      }
+    },
+    "seadramon": {
+      "name": "Seadramon",
+      "stage": "adult",
+      "attribute": "Data",
+      "version": 1,
+      "lifespanHours": 76,
+      "awakeFrom": 8,
+      "awakeTo": 22,
+      "sprite": {
+        "shape": "serpent",
+        "color": "#3d7fd6"
+      }
+    },
+    "numemon": {
+      "name": "Numemon",
+      "stage": "adult",
+      "attribute": "Virus",
+      "version": 1,
+      "lifespanHours": 44,
+      "awakeFrom": 10,
+      "awakeTo": 20,
+      "sprite": {
+        "shape": "slug",
+        "color": "#9aa36b"
+      }
+    },
+    "metalgreymon": {
+      "name": "Metal Greymon",
+      "stage": "perfect",
+      "attribute": "Virus",
+      "version": 1,
+      "lifespanHours": 108,
+      "awakeFrom": 8,
+      "awakeTo": 21,
+      "sprite": {
+        "shape": "cyborg",
+        "color": "#d9662b"
+      }
+    },
+    "mamemon": {
+      "name": "Mamemon",
+      "stage": "perfect",
+      "attribute": "Data",
+      "version": 1,
+      "lifespanHours": 76,
+      "awakeFrom": 7,
+      "awakeTo": 19,
+      "sprite": {
+        "shape": "round",
+        "color": "#c9ccd6"
+      }
+    },
+    "monzaemon": {
+      "name": "Monzaemon",
+      "stage": "perfect",
+      "attribute": "Vaccine",
+      "version": 1,
+      "lifespanHours": 108,
+      "awakeFrom": 9,
+      "awakeTo": 19,
+      "sprite": {
+        "shape": "bear",
+        "color": "#f0c33c"
+      }
+    },
+    "punimon": {
+      "name": "Punimon",
+      "stage": "baby1",
+      "attribute": "Free",
+      "version": 2,
+      "lifespanHours": 1,
+      "awakeFrom": null,
+      "awakeTo": null,
+      "sprite": {
+        "shape": "blob",
+        "color": "#e2564f"
+      }
+    },
+    "tsunomon": {
+      "name": "Tsunomon",
+      "stage": "baby2",
+      "attribute": "Free",
+      "version": 2,
+      "lifespanHours": 36,
+      "awakeFrom": 8,
+      "awakeTo": 20,
+      "sprite": {
+        "shape": "blob",
+        "color": "#e8a05a"
+      }
+    },
+    "gabumon": {
+      "name": "Gabumon",
+      "stage": "child",
+      "attribute": "Data",
+      "version": 2,
+      "lifespanHours": 76,
+      "awakeFrom": 8,
+      "awakeTo": 20,
+      "sprite": {
+        "shape": "dino",
+        "color": "#f1d36b"
+      }
+    },
+    "elecmon": {
+      "name": "Elecmon",
+      "stage": "child",
+      "attribute": "Data",
+      "version": 2,
+      "lifespanHours": 76,
+      "awakeFrom": 9,
+      "awakeTo": 20,
+      "sprite": {
+        "shape": "quad",
+        "color": "#d8453a"
+      }
+    },
+    "kabuterimon": {
+      "name": "Kabuterimon",
+      "stage": "adult",
+      "attribute": "Vaccine",
+      "version": 2,
+      "lifespanHours": 116,
+      "awakeFrom": 8,
+      "awakeTo": 21,
+      "sprite": {
+        "shape": "bug",
+        "color": "#3f6fd1"
+      }
+    },
+    "garurumon": {
+      "name": "Garurumon",
+      "stage": "adult",
+      "attribute": "Vaccine",
+      "version": 2,
+      "lifespanHours": 76,
+      "awakeFrom": 8,
+      "awakeTo": 20,
+      "sprite": {
+        "shape": "quad",
+        "color": "#dfe6f2"
+      }
+    },
+    "angemon": {
+      "name": "Angemon",
+      "stage": "adult",
+      "attribute": "Vaccine",
+      "version": 2,
+      "lifespanHours": 108,
+      "awakeFrom": 7,
+      "awakeTo": 20,
+      "sprite": {
+        "shape": "angel",
+        "color": "#f5f1e6"
+      }
+    },
+    "frigimon": {
+      "name": "Frigimon",
+      "stage": "adult",
+      "attribute": "Vaccine",
+      "version": 2,
+      "lifespanHours": 76,
+      "awakeFrom": 8,
+      "awakeTo": 21,
+      "sprite": {
+        "shape": "bear",
+        "color": "#e9f4fb"
+      }
+    },
+    "birdramon": {
+      "name": "Birdramon",
+      "stage": "adult",
+      "attribute": "Vaccine",
+      "version": 2,
+      "lifespanHours": 108,
+      "awakeFrom": 8,
+      "awakeTo": 21,
+      "sprite": {
+        "shape": "bird",
+        "color": "#e2602c"
+      }
+    },
+    "whamon": {
+      "name": "Whamon",
+      "stage": "adult",
+      "attribute": "Vaccine",
+      "version": 2,
+      "lifespanHours": 76,
+      "awakeFrom": 8,
+      "awakeTo": 20,
+      "sprite": {
+        "shape": "whale",
+        "color": "#4b6fa8"
+      }
+    },
+    "vegiemon": {
+      "name": "Vegiemon",
+      "stage": "adult",
+      "attribute": "Virus",
+      "version": 2,
+      "lifespanHours": 44,
+      "awakeFrom": 10,
+      "awakeTo": 23,
+      "sprite": {
+        "shape": "plant",
+        "color": "#6fae4a"
+      }
+    },
+    "skullgreymon": {
+      "name": "Skull Greymon",
+      "stage": "perfect",
+      "attribute": "Virus",
+      "version": 2,
+      "lifespanHours": 108,
+      "awakeFrom": 8,
+      "awakeTo": 21,
+      "sprite": {
+        "shape": "skeleton",
+        "color": "#cfcfcf"
+      }
+    },
+    "metalmamemon": {
+      "name": "Metal Mamemon",
+      "stage": "perfect",
+      "attribute": "Data",
+      "version": 2,
+      "lifespanHours": 76,
+      "awakeFrom": 7,
+      "awakeTo": 19,
+      "sprite": {
+        "shape": "round",
+        "color": "#8f98a8"
+      }
+    },
+    "vademon": {
+      "name": "Vademon",
+      "stage": "perfect",
+      "attribute": "Virus",
+      "version": 2,
+      "lifespanHours": 108,
+      "awakeFrom": 9,
+      "awakeTo": 19,
+      "sprite": {
+        "shape": "alien",
+        "color": "#9a86c9"
+      }
+    },
+    "omegamon": {
+      "name": "Omegamon (DNA example)",
+      "stage": "ultimate",
+      "attribute": "Vaccine",
+      "version": 0,
+      "lifespanHours": 120,
+      "awakeFrom": 7,
+      "awakeTo": 21,
+      "sprite": {
+        "shape": "knight",
+        "color": "#f2f2f2"
+      }
+    }
+  },
+  "evolutions": [
+    {
+      "from": "botamon",
+      "to": "koromon",
+      "anyOf": [
+        {}
+      ]
+    },
+    {
+      "from": "punimon",
+      "to": "tsunomon",
+      "anyOf": [
+        {}
+      ]
+    },
+    {
+      "from": "koromon",
+      "to": "agumon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            0,
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "from": "koromon",
+      "to": "betamon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            4,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "from": "tsunomon",
+      "to": "gabumon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            0,
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "from": "tsunomon",
+      "to": "elecmon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            4,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "from": "agumon",
+      "to": "greymon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            0,
+            3
+          ],
+          "training": [
+            32,
+            null
+          ]
+        }
+      ],
+      "bonus": {
+        "bond": [
+          70,
+          null
+        ],
+        "stats": {
+          "attack": [
+            30,
+            null
+          ]
+        }
+      }
+    },
+    {
+      "from": "agumon",
+      "to": "devimon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            0,
+            3
+          ],
+          "training": [
+            0,
+            31
+          ]
+        }
+      ]
+    },
+    {
+      "from": "agumon",
+      "to": "tyrannomon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            5,
+            15
+          ],
+          "overfeed": [
+            3,
+            null
+          ],
+          "sleepDisturbances": [
+            0,
+            4
+          ]
+        }
+      ],
+      "bonus": {
+        "stats": {
+          "hp": [
+            30,
+            null
+          ]
+        }
+      }
+    },
+    {
+      "from": "agumon",
+      "to": "meramon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            16,
+            null
+          ],
+          "overfeed": [
+            3,
+            null
+          ],
+          "sleepDisturbances": [
+            0,
+            6
+          ]
+        }
+      ],
+      "bonus": {
+        "stats": {
+          "speed": [
+            25,
+            null
+          ]
+        }
+      }
+    },
+    {
+      "from": "agumon",
+      "to": "numemon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            0,
+            4
+          ]
+        },
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "overfeed": [
+            0,
+            2
+          ]
+        },
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            5,
+            15
+          ],
+          "overfeed": [
+            3,
+            null
+          ],
+          "sleepDisturbances": [
+            5,
+            null
+          ]
+        },
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            16,
+            null
+          ],
+          "overfeed": [
+            3,
+            null
+          ],
+          "sleepDisturbances": [
+            7,
+            null
+          ]
+        }
+      ],
+      "fallback": true
+    },
+    {
+      "from": "betamon",
+      "to": "devimon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            0,
+            3
+          ],
+          "training": [
+            48,
+            null
+          ]
+        }
+      ],
+      "bonus": {
+        "bond": [
+          70,
+          null
+        ],
+        "stats": {
+          "brains": [
+            25,
+            null
+          ]
+        }
+      }
+    },
+    {
+      "from": "betamon",
+      "to": "meramon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            0,
+            3
+          ],
+          "training": [
+            0,
+            47
+          ]
+        }
+      ]
+    },
+    {
+      "from": "betamon",
+      "to": "airdramon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            8,
+            31
+          ],
+          "overfeed": [
+            0,
+            3
+          ],
+          "sleepDisturbances": [
+            9,
+            null
+          ]
+        }
+      ],
+      "bonus": {
+        "stats": {
+          "speed": [
+            25,
+            null
+          ]
+        }
+      }
+    },
+    {
+      "from": "betamon",
+      "to": "seadramon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            8,
+            31
+          ],
+          "overfeed": [
+            4,
+            null
+          ],
+          "sleepDisturbances": [
+            0,
+            8
+          ]
+        }
+      ],
+      "bonus": {
+        "stats": {
+          "defence": [
+            25,
+            null
+          ]
+        }
+      }
+    },
+    {
+      "from": "betamon",
+      "to": "numemon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            0,
+            7
+          ]
+        },
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            32,
+            null
+          ]
+        },
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            8,
+            31
+          ],
+          "overfeed": [
+            3,
+            null
+          ],
+          "sleepDisturbances": [
+            9,
+            null
+          ]
+        },
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            8,
+            31
+          ],
+          "overfeed": [
+            0,
+            3
+          ],
+          "sleepDisturbances": [
+            0,
+            8
+          ]
+        }
+      ],
+      "fallback": true
+    },
+    {
+      "from": "gabumon",
+      "to": "kabuterimon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            0,
+            3
+          ],
+          "training": [
+            48,
+            null
+          ]
+        }
+      ],
+      "bonus": {
+        "bond": [
+          70,
+          null
+        ],
+        "stats": {
+          "defence": [
+            30,
+            null
+          ]
+        }
+      }
+    },
+    {
+      "from": "gabumon",
+      "to": "angemon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            0,
+            3
+          ],
+          "training": [
+            0,
+            47
+          ]
+        }
+      ]
+    },
+    {
+      "from": "gabumon",
+      "to": "garurumon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            5,
+            31
+          ],
+          "overfeed": [
+            3,
+            null
+          ],
+          "sleepDisturbances": [
+            0,
+            4
+          ]
+        }
+      ],
+      "bonus": {
+        "stats": {
+          "speed": [
+            30,
+            null
+          ]
+        }
+      }
+    },
+    {
+      "from": "gabumon",
+      "to": "frigimon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            32,
+            null
+          ],
+          "overfeed": [
+            3,
+            null
+          ],
+          "sleepDisturbances": [
+            0,
+            6
+          ]
+        }
+      ],
+      "bonus": {
+        "stats": {
+          "hp": [
+            30,
+            null
+          ]
+        }
+      }
+    },
+    {
+      "from": "gabumon",
+      "to": "vegiemon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            0,
+            4
+          ]
+        },
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "overfeed": [
+            0,
+            2
+          ]
+        },
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            5,
+            31
+          ],
+          "overfeed": [
+            3,
+            null
+          ],
+          "sleepDisturbances": [
+            5,
+            null
+          ]
+        },
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            32,
+            null
+          ],
+          "overfeed": [
+            3,
+            null
+          ],
+          "sleepDisturbances": [
+            7,
+            null
+          ]
+        }
+      ],
+      "fallback": true
+    },
+    {
+      "from": "elecmon",
+      "to": "angemon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            0,
+            3
+          ],
+          "training": [
+            48,
+            null
+          ]
+        }
+      ],
+      "bonus": {
+        "bond": [
+          70,
+          null
+        ]
+      }
+    },
+    {
+      "from": "elecmon",
+      "to": "birdramon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            0,
+            3
+          ],
+          "training": [
+            0,
+            47
+          ]
+        }
+      ]
+    },
+    {
+      "from": "elecmon",
+      "to": "frigimon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            8,
+            31
+          ],
+          "overfeed": [
+            0,
+            5
+          ],
+          "sleepDisturbances": [
+            5,
+            null
+          ]
+        }
+      ],
+      "bonus": {
+        "stats": {
+          "defence": [
+            25,
+            null
+          ]
+        }
+      }
+    },
+    {
+      "from": "elecmon",
+      "to": "whamon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            32,
+            null
+          ],
+          "overfeed": [
+            6,
+            null
+          ],
+          "sleepDisturbances": [
+            0,
+            4
+          ]
+        }
+      ],
+      "bonus": {
+        "stats": {
+          "hp": [
+            35,
+            null
+          ]
+        }
+      }
+    },
+    {
+      "from": "elecmon",
+      "to": "vegiemon",
+      "anyOf": [
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            0,
+            7
+          ]
+        },
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            8,
+            31
+          ],
+          "overfeed": [
+            6,
+            null
+          ]
+        },
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            8,
+            31
+          ],
+          "sleepDisturbances": [
+            0,
+            4
+          ]
+        },
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            32,
+            null
+          ],
+          "overfeed": [
+            0,
+            5
+          ]
+        },
+        {
+          "careMistakes": [
+            4,
+            null
+          ],
+          "training": [
+            32,
+            null
+          ],
+          "sleepDisturbances": [
+            5,
+            null
+          ]
+        }
+      ],
+      "fallback": true
+    },
+    {
+      "from": "greymon",
+      "to": "metalgreymon",
+      "anyOf": [
+        {
+          "battles": [
+            15,
+            null
+          ],
+          "winScore": [
+            9,
+            null
+          ],
+          "bond": [
+            40,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "from": "devimon",
+      "to": "metalgreymon",
+      "anyOf": [
+        {
+          "battles": [
+            15,
+            null
+          ],
+          "winScore": [
+            9,
+            null
+          ],
+          "bond": [
+            40,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "from": "airdramon",
+      "to": "metalgreymon",
+      "anyOf": [
+        {
+          "battles": [
+            15,
+            null
+          ],
+          "winScore": [
+            9,
+            null
+          ],
+          "bond": [
+            40,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "from": "tyrannomon",
+      "to": "mamemon",
+      "anyOf": [
+        {
+          "battles": [
+            15,
+            null
+          ],
+          "winScore": [
+            9,
+            null
+          ],
+          "bond": [
+            40,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "from": "meramon",
+      "to": "mamemon",
+      "anyOf": [
+        {
+          "battles": [
+            15,
+            null
+          ],
+          "winScore": [
+            9,
+            null
+          ],
+          "bond": [
+            40,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "from": "seadramon",
+      "to": "mamemon",
+      "anyOf": [
+        {
+          "battles": [
+            15,
+            null
+          ],
+          "winScore": [
+            9,
+            null
+          ],
+          "bond": [
+            40,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "from": "numemon",
+      "to": "monzaemon",
+      "anyOf": [
+        {
+          "battles": [
+            15,
+            null
+          ],
+          "winScore": [
+            9,
+            null
+          ],
+          "bond": [
+            40,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "from": "kabuterimon",
+      "to": "skullgreymon",
+      "anyOf": [
+        {
+          "battles": [
+            15,
+            null
+          ],
+          "winScore": [
+            9,
+            null
+          ],
+          "bond": [
+            40,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "from": "angemon",
+      "to": "skullgreymon",
+      "anyOf": [
+        {
+          "battles": [
+            15,
+            null
+          ],
+          "winScore": [
+            9,
+            null
+          ],
+          "bond": [
+            40,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "from": "birdramon",
+      "to": "skullgreymon",
+      "anyOf": [
+        {
+          "battles": [
+            15,
+            null
+          ],
+          "winScore": [
+            9,
+            null
+          ],
+          "bond": [
+            40,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "from": "garurumon",
+      "to": "metalmamemon",
+      "anyOf": [
+        {
+          "battles": [
+            15,
+            null
+          ],
+          "winScore": [
+            9,
+            null
+          ],
+          "bond": [
+            40,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "from": "frigimon",
+      "to": "metalmamemon",
+      "anyOf": [
+        {
+          "battles": [
+            15,
+            null
+          ],
+          "winScore": [
+            9,
+            null
+          ],
+          "bond": [
+            40,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "from": "whamon",
+      "to": "metalmamemon",
+      "anyOf": [
+        {
+          "battles": [
+            15,
+            null
+          ],
+          "winScore": [
+            9,
+            null
+          ],
+          "bond": [
+            40,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "from": "vegiemon",
+      "to": "vademon",
+      "anyOf": [
+        {
+          "battles": [
+            15,
+            null
+          ],
+          "winScore": [
+            9,
+            null
+          ],
+          "bond": [
+            40,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "from": "metalgreymon",
+      "to": "omegamon",
+      "kind": "dna",
+      "example": true,
+      "partner": {
+        "species": [
+          "metalmamemon"
+        ],
+        "consume": true
+      },
+      "anyOf": [
+        {
+          "bond": [
+            50,
+            null
+          ]
+        }
+      ],
+      "note": "EXAMPLE ONLY: Ver.1/2 have no canonical DNA digivolution. Triggered by the player from the partner slot, not by the timer."
+    }
+  ],
+  "evolutionRules": {
+    "pick": "random",
+    "bondWeighting": true,
+    "bonusRequiresBase": true,
+    "resetOnEvolve": [
+      "careMistakes",
+      "training",
+      "overfeed",
+      "sleepDisturbances"
+    ],
+    "carryOver": [
+      "battles",
+      "winScore",
+      "bond",
+      "stats"
+    ]
+  },
+  "time": {
+    "defaultSpeed": 60,
+    "speeds": [
+      {
+        "label": "1x (real time)",
+        "value": 1
+      },
+      {
+        "label": "60x (1 game hr = 1 real min)",
+        "value": 60
+      },
+      {
+        "label": "300x",
+        "value": 300
+      }
+    ],
+    "maxCatchUpGameHours": 72,
+    "startClockHour": 8
+  },
+  "care": {
+    "maxHearts": 4,
+    "hungerLossEveryHours": 4,
+    "strengthLossEveryHours": 6,
+    "poopEveryHours": 6,
+    "callWindowMinutes": 60,
+    "hungerCallFromStage": "baby2",
+    "meatWeight": 1,
+    "vitaminWeight": 2,
+    "vitaminStrength": 1,
+    "overfeedMinStage": "child",
+    "trainingWeightLoss": 1,
+    "trainingSuccessChance": 0.75,
+    "failedTrainingCountsVersions": [
+      1
+    ],
+    "trainingGains": {
+      "hp": {
+        "hp": 3
+      },
+      "attack": {
+        "attack": 3
+      },
+      "defence": {
+        "defence": 3
+      },
+      "speed": {
+        "speed": 3
+      },
+      "brains": {
+        "brains": 3
+      }
+    },
+    "sickFromPoops": 4,
+    "poopSicknessChancePerHour": 0.25,
+    "vitaminOverdoseForSickness": 3,
+    "injuryChanceOnLoss": 0.2,
+    "minStageForCareMistakes": "baby2",
+    "trainingRestoresStrength": 1
+  },
+  "bond": {
+    "start": 30,
+    "min": 0,
+    "max": 100,
+    "feedOnTime": 2,
+    "praise": 3,
+    "play": 3,
+    "win": 3,
+    "careMistake": -6,
+    "unfairScold": -5,
+    "fairScold": 1,
+    "medicine": 1,
+    "clean": 1,
+    "praiseCooldownMinutes": 60
+  },
+  "death": {
+    "emptyHeartsHours": 6,
+    "graceHours": 6,
+    "sickCountLimit": 10,
+    "injuredHours": 6,
+    "oldAgeCareMistakes": 5,
+    "oldAgeGraceHours": 12
+  },
+  "battle": {
+    "minStage": "child",
+    "randomness": 0.35,
+    "weights": {
+      "hp": 0.25,
+      "attack": 1,
+      "defence": 0.6,
+      "speed": 0.5,
+      "brains": 0.3
+    },
+    "winScoreMin": 0,
+    "winScoreMax": 15,
+    "winStatGain": {
+      "attack": 1
+    },
+    "strengthCost": 1
+  },
+  "startingStats": {
+    "baby1": {
+      "hp": 5,
+      "attack": 2,
+      "defence": 2,
+      "speed": 2,
+      "brains": 2
+    },
+    "baby2": {
+      "hp": 10,
+      "attack": 5,
+      "defence": 5,
+      "speed": 5,
+      "brains": 5
+    }
+  },
+  "dna": {
+    "enabled": true
+  }
+}

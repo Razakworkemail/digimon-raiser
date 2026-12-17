@@ -1,0 +1,24 @@
+botamon good seed1: botamon>koromon>agumon>greymon>metalgreymon alive=true  days=250 cm=0 bond=100 train=3828
+botamon good seed2: botamon>koromon>agumon>greymon>metalgreymon alive=true  days=250 cm=0 bond=100 train=3828
+botamon good seed3: botamon>koromon>agumon>greymon>metalgreymon alive=true  days=250 cm=0 bond=100 train=3828
+botamon lazy seed1: botamon>koromon>agumon>devimon alive=true  days=250 cm=0 bond=100 train=0
+botamon lazy seed2: botamon>koromon>agumon>devimon alive=true  days=250 cm=0 bond=100 train=0
+botamon lazy seed3: botamon>koromon>agumon>devimon alive=true  days=250 cm=0 bond=100 train=0
+botamon overfeed seed1: botamon>koromon>agumon>greymon>metalgreymon alive=true  days=250 cm=0 bond=100 train=3828
+botamon overfeed seed2: botamon>koromon>agumon>greymon>metalgreymon alive=true  days=250 cm=0 bond=100 train=3828
+botamon overfeed seed3: botamon>koromon>agumon>greymon>metalgreymon alive=true  days=250 cm=0 bond=100 train=3828
+botamon neglect seed1: botamon>koromon alive=false starving (hunger empty too long) days=1 cm=4 bond=6 train=0
+botamon neglect seed2: botamon>koromon alive=false starving (hunger empty too long) days=1 cm=4 bond=6 train=0
+botamon neglect seed3: botamon>koromon alive=false starving (hunger empty too long) days=1 cm=4 bond=6 train=0
+punimon good seed1: punimon>tsunomon>gabumon>angemon>skullgreymon alive=true  days=250 cm=0 bond=100 train=2860
+punimon good seed2: punimon>tsunomon>gabumon>angemon>skullgreymon alive=true  days=250 cm=0 bond=100 train=2853
+punimon good seed3: punimon>tsunomon>gabumon>angemon>skullgreymon alive=true  days=250 cm=0 bond=100 train=2921
+punimon lazy seed1: punimon>tsunomon>gabumon>angemon alive=true  days=250 cm=0 bond=100 train=0
+punimon lazy seed2: punimon>tsunomon>gabumon>angemon alive=true  days=250 cm=0 bond=100 train=0
+punimon lazy seed3: punimon>tsunomon>gabumon>angemon alive=true  days=250 cm=0 bond=100 train=0
+punimon overfeed seed1: punimon>tsunomon>gabumon>angemon>skullgreymon alive=true  days=250 cm=0 bond=100 train=2860
+punimon overfeed seed2: punimon>tsunomon>gabumon>angemon>skullgreymon alive=true  days=250 cm=0 bond=100 train=2853
+punimon overfeed seed3: punimon>tsunomon>gabumon>angemon>skullgreymon alive=true  days=250 cm=0 bond=100 train=2921
+punimon neglect seed1: punimon>tsunomon>elecmon alive=false starving (hunger empty too long) days=1 cm=0 bond=6 train=0
+punimon neglect seed2: punimon>tsunomon>elecmon alive=false starving (hunger empty too long) days=1 cm=0 bond=6 train=0
+punimon neglect seed3: punimon>tsunomon>elecmon alive=false starving (hunger empty too long) days=1 cm=0 bond=6 train=0
