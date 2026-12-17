@@ -610,7 +610,7 @@
         addBond(rules.bond.play);
         return result(true, "Played together! Bond up.");
       },
-      battle: function () {
+      battle: function (p) {
         var g = guard(); if (g) return g;
         var b = rules.battle;
         if (!stageAtLeast(cur().stage, b.minStage)) return result(false, "Too young to battle.");
@@ -621,8 +621,11 @@
         var myStage = cur().stage;
         var pool = Object.keys(rules.species).filter(function (id) { return sp(id).stage === myStage && id !== "omegamon"; });
         var oppId = pool[Math.floor(rng() * pool.length)] || state.species;
-        var stageIdx = stageIndex(myStage);
-        var oppBase = 6 + stageIdx * 9;
+        // Optional: a specific opponent (e.g. a wild Digimon in the 3D world) and a power multiplier.
+        if (p && p.opponent && sp(p.opponent)) oppId = p.opponent;
+        var stageIdx = stageIndex(sp(oppId).stage);
+        var baseTable = b.opponentBaseByStage || {};
+        var oppBase = (baseTable[sp(oppId).stage] || (6 + stageIdx * 9)) * (p && p.power ? Number(p.power) || 1 : 1);
         function power(stats) {
           var w = b.weights, t = 0;
           STAT_KEYS.forEach(function (k) { t += (stats[k] || 0) * (w[k] || 0); });
@@ -659,6 +662,14 @@
         var g = guard(); if (g) return g;
         state.partner = { species: state.species, bond: state.bond, source: "stored" };
         return result(true, "Stored " + cur().name + " in the partner slot.");
+      },
+      adjustBond: function (p) {
+        // Small bond nudges from outside the core care loop (dialogue answers, events). Clamped to +/-5 per call.
+        var g = guard(); if (g) return g;
+        var n = Math.max(-5, Math.min(5, Number(p && p.amount) || 0));
+        addBond(n);
+        if (p && p.reason) log("Bond " + (n >= 0 ? "+" : "") + n + ": " + p.reason);
+        return result(true, "Bond " + (n >= 0 ? "+" : "") + n + ".");
       },
       clearPartner: function () {
         if (!state) return result(false, "No game.");

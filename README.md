@@ -49,10 +49,25 @@ Requirements use ranges written as `[min, max]`, and `null` means no limit. For 
 
 ## Prototype notes
 - The bond and stat requirements are my own prototype values, not from the V-Pet guide. Adjust them freely.
-- The placeholder sprites are original pixel shapes drawn in code. No official art is used.
+- The drawn placeholder shapes are only used as a fallback (and for Omegamon); the game uses the V-Pet sprites below.
 
 ## Sprites
 - `sprites/` contains the 28 V-Pet dot sprites (36x36 GIF) for the Version 1 and Version 2 Digimon, downloaded from https://humulos.com/digimon/dm/ (`images/dot/dm/`). They are embedded in the built HTML as data URIs, so the single-file version still works offline. Omegamon (the DNA example) has no sprite on that page, so it keeps the drawn placeholder. The drawn placeholder is also the fallback if a sprite fails to load.
+- `sprites-png/` holds transparent versions made by `python3 src/make-transparent.py`: an edge flood fill turns the outer white background transparent, while white inside the sprite (eyes, highlights) stays white. Both the 2D page and the 3D world use these.
 - `node src/build-html.js` rebuilds `digimon-raiser.html` with the sprites embedded. Copy it to `index.html` for GitHub Pages.
 
-Sprites © Bandai, sourced via humulos.com. Fan project, not for commercial use.
+
+## 3D Digital World (world/)
+Live at `world/` (https://razakworkemail.github.io/digimon-raiser/world/). It is a single self-contained file, `world/index.html`, built from `world-src/`. The terrain, castle, villages, trees, sky and dragons come from RG's medieval Three.js world.
+
+- **Edit** the modules in `world-src/js/`. The Digimon parts are in `world-src/js/digi/`: `game.js` (partner, HUD, care, battles, save), `wild.js` (wild Digimon), `dialogue.js` (Yggdrasil, Royal Knight and partner lines) and `billboards.js` (sprites).
+- **Build:** `cd world-src && npm install && node tools/build.mjs`. This writes `world/index.html` with Three.js, `engine.js`, `rules.json`, the sprites and Yggdrasil's image all inlined.
+- **Check:** `node tools/smoke.mjs` runs a quick Node test with a fake page (no browser or WebGL needed).
+- The game logic is the same `engine.js` and `rules.json` as the 2D page. The save is kept separately in localStorage (`digimon-world-save-v1`).
+- Wild battle strength per stage is `battle.opponentBaseByStage` in `rules.json`. Wild Digimon at the dragon peaks fight at 1.5x.
+- Royal Knights are drawn placeholder figures, not official art.
+
+## Credits
+- Digimon sprites © Bandai, sourced via humulos.com. This is a fan project, not for commercial use.
+- Yggdrasil image supplied by RG.
+- Three.js (MIT). The world base is RG's own medieval world project.

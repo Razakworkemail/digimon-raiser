@@ -1591,7 +1591,14 @@
     "winStatGain": {
       "attack": 1
     },
-    "strengthCost": 1
+    "strengthCost": 1,
+    "opponentBaseByStage": {
+      "child": 8,
+      "adult": 16,
+      "perfect": 26,
+      "ultimate": 38,
+      "superUltimate": 50
+    }
   },
   "startingStats": {
     "baby1": {

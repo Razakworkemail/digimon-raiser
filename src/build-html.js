@@ -7,12 +7,13 @@ const engine = fs.readFileSync(dir + "engine.js", "utf8").replace(/<\/script/gi,
 // Embed sprites as data URIs so the single-file version works offline.
 const sprites = {};
 let total = 0;
-if (fs.existsSync(dir + "sprites")) {
-  for (const f of fs.readdirSync(dir + "sprites").sort()) {
-    if (!f.endsWith(".gif")) continue;
-    const buf = fs.readFileSync(dir + "sprites/" + f);
+if (fs.existsSync(dir + "sprites-png")) {
+  // transparent PNGs (white background removed by edge flood fill; see README)
+  for (const f of fs.readdirSync(dir + "sprites-png").sort()) {
+    if (!f.endsWith(".png")) continue;
+    const buf = fs.readFileSync(dir + "sprites-png/" + f);
     total += buf.length;
-    sprites[f.replace(/\.gif$/, "")] = "data:image/gif;base64," + buf.toString("base64");
+    sprites[f.replace(/\.png$/, "")] = "data:image/png;base64," + buf.toString("base64");
   }
 }
 const spriteJson = JSON.stringify(sprites);
