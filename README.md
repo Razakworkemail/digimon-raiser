@@ -50,3 +50,9 @@ Requirements use ranges written as `[min, max]`, and `null` means no limit. For 
 ## Prototype notes
 - The bond and stat requirements are my own prototype values, not from the V-Pet guide. Adjust them freely.
 - The placeholder sprites are original pixel shapes drawn in code. No official art is used.
+
+## Sprites
+- `sprites/` contains the 28 V-Pet dot sprites (36x36 GIF) for the Version 1 and Version 2 Digimon, downloaded from https://humulos.com/digimon/dm/ (`images/dot/dm/`). They are embedded in the built HTML as data URIs, so the single-file version still works offline. Omegamon (the DNA example) has no sprite on that page, so it keeps the drawn placeholder. The drawn placeholder is also the fallback if a sprite fails to load.
+- `node src/build-html.js` rebuilds `digimon-raiser.html` with the sprites embedded. Copy it to `index.html` for GitHub Pages.
+
+Sprites © Bandai, sourced via humulos.com. Fan project, not for commercial use.

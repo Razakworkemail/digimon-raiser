@@ -15,13 +15,20 @@
   @media (max-width:760px){.wrap{grid-template-columns:1fr}}
   h1{font-size:18px;margin:4px 0 10px;text-align:center;letter-spacing:1px}
   .device{background:var(--shell);border:4px solid var(--shell-dark);border-radius:46% 46% 40% 40% / 30% 30% 26% 26%;padding:26px 22px 30px;box-shadow:0 6px 0 var(--shell-dark),0 10px 24px rgba(0,0,0,.2)}
-  .screen{position:relative;background:var(--lcd);border:5px solid #5d6b4d;border-radius:14px;height:300px;overflow:hidden;box-shadow:inset 0 0 18px rgba(0,0,0,.18)}
+  .screen{position:relative;background:var(--lcd);border:5px solid #5d6b4d;border-radius:14px;height:320px;overflow:hidden;box-shadow:inset 0 0 18px rgba(0,0,0,.18)}
   .screen.night{background:#5f6d55}
   .screen.lightsout{background:#3b4436}
   .grid{position:absolute;inset:0;background-image:linear-gradient(rgba(0,0,0,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(0,0,0,.035) 1px,transparent 1px);background-size:6px 6px;pointer-events:none}
   #spriteLayer{position:absolute;inset:0}
-  .mon{position:absolute;width:120px;text-align:center;transition:none;will-change:transform}
+  .mon{position:absolute;width:150px;text-align:center;transition:none;will-change:transform}
   .mon svg{width:110px;height:100px;display:block;margin:0 auto;image-rendering:pixelated}
+  .sprwrap{display:block;width:144px;height:144px;margin:0 auto;position:relative}
+  .sprwrap img.spr{width:144px;height:144px;display:block;image-rendering:pixelated;image-rendering:crisp-edges;mix-blend-mode:multiply}
+  .sprwrap.flip{transform:scaleX(-1)}
+  .sprwrap .fb{display:none}
+  .sprwrap .fb svg{width:144px;height:130px}
+  .sleeping .sprwrap img.spr{opacity:.7;filter:saturate(.5)}
+  .evo .sprwrap{animation:evopulse .3s steps(2) infinite}
   .mon .lbl{display:inline-block;font-size:12px;background:rgba(255,255,255,.55);border-radius:8px;padding:1px 7px;color:var(--ink);font-weight:bold}
   .bob{animation:bob 1.6s ease-in-out infinite}
   @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
@@ -157,6 +164,9 @@
 <script id="rules-data" type="application/json">
 __RULES__
 </script>
+<script id="sprite-data" type="application/json">
+__SPRITES__
+</script>
 <script>
 __ENGINE__
 </script>
@@ -229,13 +239,25 @@ __ENGINE__
     return '<svg viewBox="0 0 '+(w*px)+' '+(h*px+12)+'" shape-rendering="crispEdges"><g'+flip+'>'+out+eyes+'</g></svg>';
   }
 
+  // ---------- V-Pet sprites (embedded data URIs; drawn placeholder used if missing or failing) ----------
+  var SPRITES = {};
+  try { SPRITES = JSON.parse(document.getElementById("sprite-data").textContent || "{}"); } catch(e) { SPRITES = {}; }
+  function spriteHTML(id, sprite, opts){
+    opts = opts || {};
+    var fallback = spriteSVG(sprite || { shape: "blob", color: "#888" }, opts);
+    var src = id && SPRITES[id];
+    var cls = "sprwrap" + (opts.flip ? " flip" : "");
+    if (!src) return '<span class="' + cls + '"><span class="fb" style="display:block">' + fallback + '</span></span>';
+    return '<span class="' + cls + '"><img class="spr" alt="" draggable="false" src="' + src + '" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'block\'"><span class="fb">' + fallback + '</span></span>';
+  }
+
   // ---------- wandering ----------
   var pos = { x: 120, y: 110, tx: 120, ty: 110, dir: 1 };
   function monEl(){ return document.querySelector("#spriteLayer .mon"); }
   function pickTarget(){
     var scr = $("screen");
-    pos.tx = 10 + Math.random() * Math.max(10, scr.clientWidth - 140);
-    pos.ty = 40 + Math.random() * Math.max(10, scr.clientHeight - 190);
+    pos.tx = 4 + Math.random() * Math.max(10, scr.clientWidth - 158);
+    pos.ty = 26 + Math.random() * Math.max(10, scr.clientHeight - 200);
   }
   setInterval(pickTarget, 3500);
   function animate(){
@@ -275,7 +297,7 @@ __ENGINE__
     var el = monEl();
     if (!el){ $("spriteLayer").innerHTML = '<div class="mon"><div class="bob"></div></div>'; el = monEl(); lastSpriteKey=""; }
     if (key !== lastSpriteKey){
-      el.querySelector(".bob").innerHTML = spriteSVG(st.sprite, { sleeping: st.sleeping, flip: pos.dir<0 }) + '<div class="lbl">' + st.name + '</div>' + (st.sleeping ? '<div class="zzz">z z Z</div>' : '');
+      el.querySelector(".bob").innerHTML = spriteHTML(st.species, st.sprite, { sleeping: st.sleeping, flip: pos.dir<0 }) + '<div class="lbl">' + st.name + '</div>' + (st.sleeping ? '<div class="zzz">z z Z</div>' : '');
       el.className = "mon" + (st.sleeping ? " sleeping" : "");
       lastSpriteKey = key;
     }
@@ -362,7 +384,7 @@ __ENGINE__
   function showBattle(r){
     var bv = $("battleView");
     var me = engine.getStatus();
-    bv.innerHTML = '<div class="mon">' + spriteSVG(me.sprite) + '<div class="lbl">' + me.name + '</div></div><div class="vs">VS</div><div class="mon">' + spriteSVG(r.opponentSprite, {flip:true}) + '<div class="lbl">' + r.opponentName + '</div></div>';
+    bv.innerHTML = '<div class="mon">' + spriteHTML(me.species, me.sprite) + '<div class="lbl">' + me.name + '</div></div><div class="vs">VS</div><div class="mon">' + spriteHTML(r.opponent, r.opponentSprite, {flip:true}) + '<div class="lbl">' + r.opponentName + '</div></div>';
     bv.classList.remove("hidden");
     setBanner((r.win ? "🏆 Won" : "💥 Lost") + " against " + r.opponentName + "! (" + r.myPower + " vs " + r.oppPower + ")");
     setTimeout(function(){ bv.classList.add("hidden"); }, 1800);
