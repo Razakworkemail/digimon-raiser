@@ -9,6 +9,11 @@ export function createInput(canvas) {
   const typing = (e) => e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA');
 
   addEventListener('keydown', (e) => {
+    if (e.code === 'Escape') { // Escape always reaches the game, even while the chat box has focus
+      if (typing(e)) e.target.blur();
+      if (!e.repeat && inp.onKey) inp.onKey('Escape');
+      return;
+    }
     if (typing(e)) return;
     keys[e.code] = true;
     if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) inp.jump = true; }

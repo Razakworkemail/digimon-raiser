@@ -41,7 +41,7 @@ export function createPlayer(scene, camera, input) {
     mode = m === 'tp' ? 'tp' : 'fp';
     root.visible = mode === 'tp';
     const btn = document.getElementById('viewBtn');
-    if (btn) btn.textContent = mode === 'fp' ? '👁 POV: 1st Person' : '👁 POV: 3rd Person';
+    if (btn) btn.textContent = mode === 'fp' ? 'POV: 1st Person' : 'POV: 3rd Person';
   }
   function toggleView() { setMode(mode === 'fp' ? 'tp' : 'fp'); return mode; }
 

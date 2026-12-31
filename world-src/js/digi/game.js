@@ -15,6 +15,9 @@ import { DigimonAI, defaultTraitsFor, createSpeechEngine } from '../ai/heart.js'
 import { createWorldSim } from '../ai/world-sim.js';
 import { isFirebaseConfigured, signInWithGoogle, cloudSave, cloudLoad, getFirebaseUser } from './firebase-auth.js';
 import { SFX } from './sound.js';
+import { Ambience } from './ambience-audio.js';
+import { createQuestLog, QUESTS } from './quests.js';
+import { createBattleUI } from './battle.js';
 
 const SAVE_KEY = 'digimon-world-save-v1';
 const $ = (id) => document.getElementById(id);
@@ -53,6 +56,8 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
   let loggedIn = false;
   let currentTerminal = 'hub';
   let activeBurst = null;
+  let quests = createQuestLog(null);
+  let battleUI = null;
 
   // --- Save / Load ---
   function loadRawSave() {
@@ -65,6 +70,7 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
       engine.load(raw.engine);
       Object.assign(mem, raw.mem || {});
       worldSim = createWorldSim(rules, raw.worldSim);
+      quests = createQuestLog(raw.quests);
       if (raw.speechCfg) Object.assign(speech.cfg, raw.speechCfg, { mode: raw.speechCfg.mode === 'webllm' ? 'procedural' : raw.speechCfg.mode });
       return true;
     } catch { return false; }
@@ -81,7 +87,7 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
       if (w.ai.memory.length > 0) mem.hearts[w.uid] = w.ai.serialize();
     }
     mem.terminal = currentTerminal;
-    const payload = { engine: engine.serialize(), mem, worldSim: worldSim.serialize(), speechCfg: speech.cfg };
+    const payload = { engine: engine.serialize(), mem, worldSim: worldSim.serialize(), speechCfg: speech.cfg, quests: quests.serialize() };
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(payload)); } catch {}
     if (getFirebaseUser()) cloudSave(payload);
   }
@@ -161,7 +167,7 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
   function showEvoBanner(title, sub) {
     const el = $('evoBanner');
     if (!el) return;
-    el.innerHTML = '✨ ' + esc(title) + '<div style="font-size:13px;font-weight:600;color:#fef08a;margin-top:4px">' + esc(sub) + '</div>';
+    el.innerHTML = '' + esc(title) + '<div style="font-size:13px;font-weight:600;color:#fef08a;margin-top:4px">' + esc(sub) + '</div>';
     el.style.display = 'block';
     clearTimeout(el._h);
     el._h = setTimeout(() => { el.style.display = 'none'; }, 2800);
@@ -209,6 +215,21 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
     netTerminals.hub.root.add(mGroup);
   }
 
+  // Lost Digi-Egg prop for King Drasil's escort quest
+  let eggProp = null;
+  if (netTerminals.hub && netTerminals.hub.root) {
+    eggProp = new THREE.Group();
+    const eggMesh = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 12), new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xf59e0b, emissiveIntensity: 0.45 }));
+    eggMesh.scale.set(0.85, 1.2, 0.85); eggMesh.position.y = 0.4;
+    eggProp.add(eggMesh);
+    const eggLbl = textSprite('Lost Digi-Egg', 0.34, { color: '#fef3c7', bg: 'rgba(20,14,6,0.8)' });
+    eggLbl.position.y = 1.15; eggProp.add(eggLbl);
+    eggProp.position.set(13.2, 0, 7.5);
+    netTerminals.hub.root.add(eggProp);
+  }
+  function refreshEggProp() { if (eggProp) eggProp.visible = !!quests.state.active.kd_escort && !quests.state.carryingEgg; }
+  refreshEggProp();
+
   // --- Yggdrasil & Royal Knights inside Royal Kingdom ---
   const yggPos = new THREE.Vector3(CASTLE.x, getGroundHeight(CASTLE.x, CASTLE.z + 2), CASTLE.z + 2);
   const ygg = imageSprite(ASSETS.yggdrasil, 4.6, { aspect: 0.72, alphaTest: 0.15 });
@@ -229,7 +250,7 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
     const grp = new THREE.Group();
     const spr = makeDigiSprite(k.id, 3.6);
     grp.add(spr);
-    const lb = textSprite('⚔ ' + k.name + ' (Royal Knight)', 0.56, { bold: true, color: '#fde68a', bg: 'rgba(12,16,28,0.82)' });
+    const lb = textSprite('' + k.name + ' (Royal Knight)', 0.56, { bold: true, color: '#fde68a', bg: 'rgba(12,16,28,0.82)' });
     lb.position.y = 4.15;
     grp.add(lb);
     grp.position.set(k.x, gy, k.z);
@@ -248,6 +269,8 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
     currentTerminal = id;
     mem.terminal = id;
     switchTerminal(id);
+    Ambience.setTerminal(id);
+    setTimeout(() => questEvent({ type: 'visit', terminal: id }), 0);
     const meta = TERMINAL_META[id];
     player.place(meta.spawn.x, meta.spawn.z, meta.spawn.yaw);
     const py = getTerminalGround(id, meta.spawn.x + 2.2, meta.spawn.z - 1.2);
@@ -256,14 +279,14 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
 
     initWilds(scene, rules, id, isMobile, speech, (ev, info) => {
       if (ev === 'wildEvolve') {
-        const msg = `⚡ Wild Evolution: ${info.oldName} evolved into ${info.newName}!`;
+        const msg = `Wild Evolution: ${info.oldName} evolved into ${info.newName}!`;
         worldSim.logChronicle('evolution', msg);
         if (Math.hypot(info.x - player.pos.x, info.z - player.pos.z) < 55) toast(msg);
       }
     }, mem.hearts);
 
     const decree = worldSim.evaluateHostBalance(wilds);
-    if (decree) toast('📡 ' + decree.title);
+    if (decree) toast('' + decree.title);
 
     const badge = $('termBadge');
     if (badge) badge.textContent = `⟐ ${meta.name} — ${meta.subtitle}`;
@@ -281,16 +304,36 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
 
   // --- Dialogue Modal with Live AI Heart Chat ---
   let dlgOpen = false, currentTalkAI = null;
+  let interactBlockedUntil = 0;
+  let talkAnchor = null;
   function closeDialog() {
-    dlgOpen = false; currentTalkAI = null;
+    if (!dlgOpen && $('dialog').style.display !== 'flex') return;
+    dlgOpen = false; currentTalkAI = null; talkAnchor = null;
     $('dialog').style.display = 'none';
+    const ci = $('dlgChatInput');
+    if (ci) { ci.value = ''; ci.blur(); }
+    if (document.activeElement && document.activeElement !== document.body && document.activeElement.blur) document.activeElement.blur();
+    interactBlockedUntil = performance.now() + 450; // don't let the same E press / tap reopen a conversation
     input.enabled = loggedIn;
   }
+  function closeTopUI() {
+    if ($('dialog').style.display === 'flex') { closeDialog(); return true; }
+    if ($('battle').style.display === 'flex') {
+      if (battleUI && battleUI.isActive()) return true; // use Flee during an active fight
+      $('battle').style.display = 'none'; input.enabled = loggedIn; return true;
+    }
+    if ($('modalOverlay').style.display === 'flex') { closeModal(); return true; }
+    return false;
+  }
+  if ($('dlgClose')) $('dlgClose').onclick = () => closeDialog();
+  if ($('dlgEndTalk')) $('dlgEndTalk').onclick = () => closeDialog();
+  $('dialog').addEventListener('pointerdown', (e) => { if (e.target === $('dialog')) closeDialog(); });
 
   function openDialog({ name, portrait, text, buttons = [], ai = null, onChat = null }) {
     dlgOpen = true; currentTalkAI = ai;
+    if (!talkAnchor) talkAnchor = { x: player.pos.x, z: player.pos.z };
     if (document.pointerLockElement && document.exitPointerLock) { try { document.exitPointerLock(); } catch {} }
-    input.enabled = false;
+    input.enabled = loggedIn; // movement stays available so walking ~4 m away ends the talk
     $('dlgName').textContent = name;
     $('dlgPortrait').src = portrait || spriteURL(engine.getStatus().species);
     $('dlgText').textContent = text;
@@ -298,8 +341,15 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
     for (const b of buttons) {
       const el = document.createElement('button');
       el.textContent = b.t;
+      el.type = 'button';
       el.onclick = () => { SFX.beep(); b.fn(); };
       btns.appendChild(el);
+    }
+    if (!buttons.some((b) => b.fn === closeDialog)) {
+      const end = document.createElement('button');
+      end.type = 'button'; end.textContent = 'End talk'; end.className = 'dlg-end-inline';
+      end.onclick = () => closeDialog();
+      btns.appendChild(end);
     }
     const chatRow = $('dlgChatRow');
     if (chatRow) {
@@ -358,6 +408,7 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
         }),
       });
     }
+    buttons.push(...questButtonsFor(hostId));
     buttons.push({ t: 'View Host Decree', fn: () => { const d = worldSim.getDecree(); $('dlgText').textContent = `${d.title} — ${d.effect} (Server Balance: VAC ${worldSim.state.balance.Vaccine}% / VIR ${worldSim.state.balance.Virus}% / DAT ${worldSim.state.balance.Data}%)`; } });
     buttons.push({ t: 'Leave', fn: closeDialog });
     openDialog({ name: h.name, portrait: ASSETS.yggdrasil, text: intro, ai, buttons });
@@ -393,6 +444,53 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
     save();
   }
 
+  // --- Quests ---
+  const dexCount = () => Object.keys(worldSim.state.dexMet).length;
+  function questEvent(ev) {
+    if (ev.type === 'dex') ev.count = dexCount();
+    const done = quests.event(ev);
+    for (const d of done) {
+      const r = d.reward || {};
+      if (r.bond) engine.adjustBond(Math.min(5, r.bond));
+      if (r.data) mem.dataLoad = (mem.dataLoad || 0) + r.data;
+      for (const k of ['kindness', 'valor', 'wisdom']) if (r[k]) worldSim.state.reputation[k] += r[k];
+      worldSim.logChronicle('quest', `Quest complete: ${d.title} (${d.giverName}). Reward: +${r.bond || 0} bond, +${r.data || 0}% Data Load.`);
+      worldSim.addGossip(d.giverName, `you completed "${d.title}"`, currentTerminal);
+      SFX.win();
+      toast(`Quest complete: ${d.title}! +${r.bond || 0} bond, +${r.data || 0}% Data`);
+    }
+    if (done.length) { refreshHUD(); save(); }
+  }
+
+  function questButtonsFor(giver) {
+    const list = quests.offeredBy(giver);
+    if (!list.length) return [];
+    return [{
+      t: 'Quests (' + list.length + ')',
+      fn: () => {
+        const html = list.map((d) => {
+          const active = quests.state.active[d.id];
+          return `<div class="card"><b>${esc(d.title)}</b><br>${esc(d.desc)}<br><small>Reward: +${d.reward.bond} bond, +${d.reward.data}% Data Load</small><br>${active ? '<b>In progress:</b> ' + esc(quests.progressText(d.id)) : `<button data-accept="${d.id}">Accept</button>`}</div>`;
+        }).join('');
+        openModal('Quests', html, (el) => {
+          el.querySelectorAll('[data-accept]').forEach((b) => {
+            b.onclick = () => { quests.accept(b.dataset.accept, dexCount()); questEvent({ type: 'dex' }); toast('Quest accepted: ' + quests.def(b.dataset.accept).title); closeModal(); save(); };
+          });
+        });
+      },
+    }];
+  }
+
+  function openQuestLog() {
+    const active = Object.keys(quests.state.active);
+    const html = `
+      <h3>Active quests</h3>
+      ${active.length ? active.map((id) => { const d = quests.def(id); return `<div class="card"><b>${esc(d.title)}</b> <small>(${esc(d.giverName)})</small><br>${esc(d.desc)}<br><b>Progress:</b> ${esc(quests.progressText(id))}</div>`; }).join('') : '<p>No active quests. Talk to King Drasil, Homeros, Kunlun or Mirei to take one.</p>'}
+      <h3>Completed (${quests.state.done.length} / ${QUESTS.length})</h3>
+      ${quests.state.done.map((id) => `<div class="card">${esc(quests.def(id).title)}</div>`).join('') || '<p>None yet.</p>'}`;
+    openModal('Quest Log', html);
+  }
+
   // --- Battle with Vaccine/Virus/Data Triangle + Data Absorption ---
   function startBattle(w) {
     const st = engine.getStatus();
@@ -404,48 +502,72 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
     const mySpec = rules.species[st.species] || { attribute: 'Free', power: 20 };
     const foeSpec = w.spec;
     const tri = attrMultiplier(mySpec.attribute, foeSpec.attribute);
+    const foeTri = attrMultiplier(foeSpec.attribute, mySpec.attribute);
     const meta = TERMINAL_META[currentTerminal];
     const peakMult = w.peak ? 1.5 : 1.0;
     const decree = worldSim.getDecree();
     const vacDecreeBonus = (decree.id === 'virus_surge' && mySpec.attribute === 'Vaccine') ? 1.1 : 1.0;
 
-    const myPow = Math.round(((mySpec.power || 20) + (st.training || 0) * 3.5 + (st.bond || 0) * 0.35 + (mem.dataLoad || 0) * 0.25) * tri.mult * vacDecreeBonus);
-    const foePow = Math.round((foeSpec.power || 20) * meta.danger * peakMult);
-    const winProb = Math.max(0.05, Math.min(0.97, myPow / (myPow + foePow)));
+    const myPow = ((mySpec.power || 20) + (st.training || 0) * 3.5 + (st.bond || 0) * 0.35 + (mem.dataLoad || 0) * 0.25) * vacDecreeBonus;
+    const foePow = (foeSpec.power || 20) * meta.danger * peakMult;
+    const stageHp = { baby1: 30, baby2: 45, child: 70, adult: 100, perfect: 130, ultimate: 160, superUltimate: 190 };
 
     $('bTitle').textContent = `${st.name} [${mySpec.attribute}] vs Wild ${foeSpec.name} [${foeSpec.attribute}]`;
     $('bMyImg').src = spriteURL(st.species);
     $('bFoeImg').src = spriteURL(w.species);
-    $('bStats').innerHTML = `<div>Your Power: <b>${myPow}</b> (${tri.label})</div><div>Foe Power: <b>${foePow}</b> (${meta.name}${w.peak ? ' — Dragon Peaks!' : ''})</div><div>Estimated Win Chance: <b>${Math.round(winProb * 100)}%</b></div>`;
-    $('bResult').innerHTML = 'Digicores colliding…';
-    $('bClose').style.display = 'none';
+    $('bStats').innerHTML = `<div>Your attribute: <b>${mySpec.attribute}</b> vs <b>${foeSpec.attribute}</b> — ${tri.label}</div><div>Triangle: Vaccine &gt; Virus &gt; Data &gt; Vaccine</div><div>Foe: ${meta.name}${w.peak ? ' — Dragon Peaks!' : ''}</div>`;
     $('battle').style.display = 'flex';
-    SFX.hit();
 
-    setTimeout(() => {
-      const won = Math.random() < winProb;
-      engine.act('battle', { won });
-      if (won) {
-        SFX.win();
-        const dataGain = Math.round((12 + (foeSpec.power || 20) * 0.2) * meta.dataMult * (decree.dataBonus || 1));
-        mem.dataLoad = (mem.dataLoad || 0) + dataGain;
-        worldSim.markDex(w.species, { data: dataGain });
-        worldSim.state.reputation.valor += 1;
-        worldSim.addGossip(foeSpec.name, `you fought bravely against ${foeSpec.name} in ${meta.name}`, currentTerminal);
-        worldSim.logChronicle('battle', `${mem.tamerName}'s ${st.name} defeated wild ${foeSpec.name} in ${meta.name} and loaded +${dataGain}% data.`);
-        partnerAI.recordEvent(`Defeated wild ${foeSpec.name} and absorbed +${dataGain}% data`, 'battle won', { joy: 0.18, fear: -0.1 });
-        triggerEvoBurst(w.x, getTerminalGround(currentTerminal, w.x, w.z), w.z, 0xf59e0b); defeat(w);
-        $('bResult').innerHTML = `<b style="color:#38bdf8">VICTORY!</b> Absorbed <b>+${dataGain}% Data</b> from scattered ${esc(foeSpec.name)} packets! (Total Data Load: ${mem.dataLoad}%)`;
-      } else {
-        SFX.lose();
-        partnerAI.recordEvent(`Lost a tough battle to wild ${foeSpec.name} in ${meta.name}`, 'battle lost', { fear: 0.16, joy: -0.12 });
-        scare(w, player.pos.x, player.pos.z);
-        $('bResult').innerHTML = `<b style="color:#fb923c">DEFEAT.</b> ${esc(st.name)}'s waveform was scrambled — rest, feed, and train before a rematch.`;
-      }
+    if (!battleUI) battleUI = createBattleUI({ $, SFX, onFinish: (result) => finishBattle(result, w, foeSpec, meta, decree) });
+    battleUI.start({
+      myName: st.name, foeName: foeSpec.name, myAttr: mySpec.attribute || 'Free', foeAttr: foeSpec.attribute || 'Free',
+      myMax: Math.round((stageHp[st.stage] || 70) + (st.bond || 0) * 0.3),
+      foeMax: Math.round((stageHp[foeSpec.stage] || 80) * Math.sqrt(meta.danger * peakMult)),
+      myAtk: Math.max(4, myPow * 0.42) * tri.mult,
+      foeAtk: Math.max(3, foePow * 0.3) * foeTri.mult,
+      tri: tri.mult, triLabel: tri.label,
+      foeInterval: 1.9,
+      auto: !!mem.autoBattle,
+    });
+  }
+
+  function finishBattle(result, w, foeSpec, meta, decree) {
+    const st = engine.getStatus();
+    mem.autoBattle = $('bAuto') ? $('bAuto').textContent.includes('ON') : mem.autoBattle;
+    if (result === 'flee') {
+      $('bResult').innerHTML = 'You stepped back. No data was loaded.';
       $('bClose').style.display = 'inline-block';
-      refreshHUD();
-      save();
-    }, 1100);
+      return;
+    }
+    const won = result === 'win';
+    const er = engine.act('battle', { won, opponent: w.species });
+    // The engine resolves its own care-loop battle; nudge bond so the care loop follows the real-time outcome.
+    const engineWon = er && er.ok ? !!er.win : won;
+    if (er && er.ok && engineWon !== won) engine.adjustBond(won ? 3 : -3);
+    if (er && !er.ok) $('bStats').innerHTML += '<div><small>' + esc(er.message || '') + '</small></div>';
+    if (won) {
+      SFX.win();
+      const dataGain = Math.round((12 + (foeSpec.power || 20) * 0.2) * meta.dataMult * (decree.dataBonus || 1));
+      mem.dataLoad = (mem.dataLoad || 0) + dataGain;
+      worldSim.markDex(w.species, { data: dataGain });
+      worldSim.state.reputation.valor += 1;
+      worldSim.addGossip(foeSpec.name, `you fought bravely against ${foeSpec.name} in ${meta.name}`, currentTerminal);
+      worldSim.logChronicle('battle', `${mem.tamerName}'s ${st.name} defeated wild ${foeSpec.name} in ${meta.name} and loaded +${dataGain}% data.`);
+      partnerAI.recordEvent(`Defeated wild ${foeSpec.name} and absorbed +${dataGain}% data`, 'battle won', { joy: 0.18, fear: -0.1 });
+      triggerEvoBurst(w.x, getTerminalGround(currentTerminal, w.x, w.z), w.z, 0xf59e0b); defeat(w);
+      $('bResult').innerHTML = `<b style="color:#38bdf8">VICTORY!</b> Absorbed <b>+${dataGain}% Data</b> from scattered ${esc(foeSpec.name)} packets! (Total Data Load: ${mem.dataLoad}%)`;
+      questEvent({ type: 'defeat', terminal: currentTerminal, attribute: foeSpec.attribute, stage: foeSpec.stage });
+      questEvent({ type: 'dex' });
+    } else {
+      SFX.lose();
+      partnerAI.recordEvent(`Lost a tough battle to wild ${foeSpec.name} in ${meta.name}`, 'battle lost', { fear: 0.16, joy: -0.12 });
+      scare(w, player.pos.x, player.pos.z);
+      questEvent({ type: 'loss', terminal: currentTerminal });
+      $('bResult').innerHTML = `<b style="color:#fb923c">DEFEAT.</b> ${esc(st.name)}'s waveform was scrambled — rest, feed, and train before a rematch.`;
+    }
+    $('bClose').style.display = 'inline-block';
+    refreshHUD();
+    save();
   }
   $('bClose').onclick = () => { $('battle').style.display = 'none'; input.enabled = loggedIn; };
 
@@ -458,7 +580,7 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
       <p>Current partner: <b>${esc(st.name)}</b> (${st.alive ? 'Alive' : 'Data Scattered — ready for rebirth'}).</p>
       <div class="egg-grid">${starters.map((s) => `<button class="egg-btn" data-rebirth="${s.id}"><img src="${spriteURL(s.id)}"><span>${esc(s.label)}</span></button>`).join('')}</div>
     `;
-    openModal('🥚 Primary Village — Digi-Egg Rebirth', body, (el) => {
+    openModal('Primary Village — Digi-Egg Rebirth', body, (el) => {
       el.querySelectorAll('[data-rebirth]').forEach((b) => {
         b.onclick = () => {
           mem.pastLifeEcho = st.name;
@@ -470,7 +592,7 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
           triggerEvoBurst(pPos.x, pPos.y, pPos.z, 0x2dd4bf);
           worldSim.logChronicle('rebirth', `${mem.tamerName}'s partner was reborn at Primary Village as ${ns.name} (carrying memory echo of ${st.name}).`);
           closeModal();
-          toast('🥚 Reborn as ' + ns.name + '!');
+          toast('Reborn as ' + ns.name + '!');
           refreshHUD(); save();
         };
       });
@@ -501,12 +623,12 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
         <b>Active Host Decree:</b> ${esc(d.title)} — ${esc(d.effect)}<br>
         <small>Server Attribute Balance: Vaccine ${worldSim.state.balance.Vaccine}% · Virus ${worldSim.state.balance.Virus}% · Data ${worldSim.state.balance.Data}% | Tamer Rep: Kindness ${worldSim.state.reputation.kindness} · Valor ${worldSim.state.reputation.valor} · Wisdom ${worldSim.state.reputation.wisdom}</small>
       </div>
-      <h3>📰 Digital World Chronicle (Live Sim Feed)</h3>
+      <h3>Digital World Chronicle (Live Sim Feed)</h3>
       <div class="chron-list">${chronHtml}</div>
-      <h3 style="margin-top:14px">📘 What Makes a Digimon? (Verified Lore)</h3>
+      <h3 style="margin-top:14px">What Makes a Digimon? (Verified Lore)</h3>
       ${loreHtml}
     `;
-    openModal('📘 Kernel Nexus Archive & Chronicle', html);
+    openModal('Kernel Nexus Archive & Chronicle', html);
   }
 
   function openAISettingsModal() {
@@ -523,7 +645,7 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
             <option value="Qwen2.5-0.5B-Instruct-q4f16_1-MLC" ${speech.cfg.webllmModel.includes('Qwen') ? 'selected' : ''}>Qwen2.5-0.5B-Instruct (~400–600 MB)</option>
             <option value="Llama-3.2-1B-Instruct-q4f16_1-MLC" ${speech.cfg.webllmModel.includes('Llama') ? 'selected' : ''}>Llama-3.2-1B-Instruct (~800 MB–1 GB)</option>
           </select>
-          <button id="wakeWebLLM" ${hasGpu ? '' : 'disabled'}>⚡ Wake AI Hearts (Download Model)</button>
+          <button id="wakeWebLLM" ${hasGpu ? '' : 'disabled'}>Wake AI Hearts (Download Model)</button>
           <div id="webllmStatus" style="font-size:12px;margin-top:4px;color:#93c5fd">${speech.isWebLLMReady() ? 'Loaded & ready!' : 'Opt-in only.'}</div>
         </div>
       </div>
@@ -541,13 +663,13 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
         <button id="saveAISettings">Save AI Settings</button>
       </div>
     `;
-    openModal('🧠 AI Hearts & Speech Backends', html, (el) => {
+    openModal('AI Hearts & Speech Backends', html, (el) => {
       el.querySelector('#wakeWebLLM').onclick = async () => {
         speech.cfg.webllmModel = el.querySelector('#webllmModelSel').value;
         el.querySelector('#webllmStatus').textContent = 'Downloading & initializing WebLLM…';
         try {
           await speech.initWebLLM((msg) => { el.querySelector('#webllmStatus').textContent = msg; });
-          el.querySelector('#webllmStatus').textContent = '✅ WebLLM ready! Digimon hearts are awake.';
+          el.querySelector('#webllmStatus').textContent = 'WebLLM ready! Digimon hearts are awake.';
           el.querySelector('input[value="webllm"]').checked = true;
           save();
         } catch (e) {
@@ -560,9 +682,9 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
         el.querySelector('#ollamaStatus').textContent = 'Testing…';
         try {
           const models = await speech.testOllama();
-          el.querySelector('#ollamaStatus').textContent = '✅ Connected! Models: ' + (models.slice(0, 5).join(', ') || 'none listed');
+          el.querySelector('#ollamaStatus').textContent = 'Connected! Models: ' + (models.slice(0, 5).join(', ') || 'none listed');
         } catch (e) {
-          el.querySelector('#ollamaStatus').textContent = '❌ Could not reach Ollama: ' + (e.message || e);
+          el.querySelector('#ollamaStatus').textContent = 'Could not reach Ollama: ' + (e.message || e);
         }
       };
       el.querySelector('#saveAISettings').onclick = () => {
@@ -602,7 +724,7 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
       </div>
       <div id="dexGrid" class="dex-grid">${renderList('', '', '')}</div>
     `;
-    openModal('📖 Digital World Dex (348 Digimon)', html, (el) => {
+    openModal('Digital World Dex (348 Digimon)', html, (el) => {
       const upd = () => { el.querySelector('#dexGrid').innerHTML = renderList(el.querySelector('#dexQ').value, el.querySelector('#dexSt').value, el.querySelector('#dexAt').value); };
       el.querySelector('#dexQ').oninput = upd;
       el.querySelector('#dexSt').onchange = upd;
@@ -631,14 +753,14 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
       <div class="card"><b>AI Heart Traits:</b> ${traitsStr}<br><b>Current Feelings:</b> ${feelStr}</div>
       <div class="card"><b>Recent Digicore Memory:</b> ${memLines}</div>
       <div class="card"><b>Possible Evolutions:</b> ${evos.length ? evos.map((e) => esc(e.name || e.to)).join(', ') : 'Keep training, caring, and loading data to unlock next stage.'}</div>
-      ${dna.length ? `<div class="card"><b>DNA Digivolution Resonance:</b> ${dna.map((d) => `<button data-dna="${d.to}" ${canDna ? '' : 'disabled'}>⚡ DNA → ${esc(d.label)}</button>`).join(' ')}<br><small>${canDna ? 'Ready! (Bond ≥ 35 & Data Load ≥ 50%)' : 'Needs Bond ≥ 35 & Data Load ≥ 50% (win wild battles to load data).'}</small></div>` : ''}
+      ${dna.length ? `<div class="card"><b>DNA Digivolution Resonance:</b> ${dna.map((d) => `<button data-dna="${d.to}" ${canDna ? '' : 'disabled'}>DNA → ${esc(d.label)}</button>`).join(' ')}<br><small>${canDna ? 'Ready! (Bond ≥ 35 & Data Load ≥ 50%)' : 'Needs Bond ≥ 35 & Data Load ≥ 50% (win wild battles to load data).'}</small></div>` : ''}
       <div class="card"><b>Time Speed (Testing):</b> <button data-spd="1">1x</button> <button data-spd="5">5x</button> <button data-spd="20">20x</button> <small>(Current: ${mem.speed || 1}x)</small></div>
       <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
-        <button id="talkPartnerBtn">💬 Talk to ${esc(st.name)}</button>
-        <button id="forceRebirthBtn">🥚 Primary Village Rebirth</button>
+        <button id="talkPartnerBtn">Talk to ${esc(st.name)}</button>
+        <button id="forceRebirthBtn">Primary Village Rebirth</button>
       </div>
     `;
-    openModal('❤️ Partner Digicore & Status', html, (el) => {
+    openModal('Partner Digicore & Status', html, (el) => {
       el.querySelector('#talkPartnerBtn').onclick = () => {
         closeModal();
         partnerAI.speak(`Tamer ${mem.tamerName} opened a heart-to-heart chat with you in ${TERMINAL_META[currentTerminal].name}. Your bond voice is ${worldSim.partnerVoiceStyle(partnerAI)}.`, (p, a, s) => speech.generate(p, a, s, { priority: true }))
@@ -659,7 +781,7 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
           ensurePartnerAI();
           partnerAI.recordEvent('DNA Digivolved into ' + toSpec.name + '!', 'dna evolution', { joy: 0.4, fear: -0.25 });
           worldSim.markDex(toId, { evolved: true });
-          worldSim.logChronicle('evolution', `⚡ ${mem.tamerName}'s partner achieved DNA Digivolution into ${toSpec.name}!`);
+          worldSim.logChronicle('evolution', `${mem.tamerName}'s partner achieved DNA Digivolution into ${toSpec.name}!`);
           triggerEvoBurst(pPos.x, pPos.y, pPos.z, 0xfbbf24);
           showEvoBanner('DNA DIGIVOLUTION!', toSpec.name);
           closeModal(); refreshHUD(); save();
@@ -692,6 +814,13 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
     if (currentTerminal === 'hub' && Math.hypot(mireiPos.x - px, mireiPos.z - pz) < 6.0) {
       return { kind: 'mirei', label: '[E] Speak with Mirei Mikagura (+ Angewomon & LadyDevimon)' };
     }
+    // Lost Digi-Egg for the escort quest (next to the Lore Archive kiosk)
+    if (currentTerminal === 'hub' && quests.state.active.kd_escort && !quests.state.carryingEgg && eggProp && Math.hypot(eggProp.position.x - px, eggProp.position.z - pz) < 4.5) {
+      return { kind: 'egg', label: '[E] Pick up the lost Digi-Egg' };
+    }
+    if (currentTerminal === 'darkarea' && quests.state.carryingEgg && tObj?.rebirthPad && Math.hypot(tObj.rebirthPad.position.x - px, tObj.rebirthPad.position.z - pz) < 12) {
+      return { kind: 'deliver', label: '[E] Deliver the lost Digi-Egg to Primary Village' };
+    }
     // Check Lore Archive Kiosk in Hub
     if (currentTerminal === 'hub' && tObj?.kiosk && Math.hypot(tObj.kiosk.position.x - px, tObj.kiosk.position.z - pz) < 6) {
       return { kind: 'archive', label: '[E] Open Kernel Nexus Archive & Chronicle' };
@@ -719,7 +848,7 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
   }
 
   input.onInteract = () => {
-    if (!loggedIn || dlgOpen) return;
+    if (!loggedIn || dlgOpen || performance.now() < interactBlockedUntil) return;
     const tgt = findInteractTarget();
     if (!tgt) return;
     if (tgt.kind === 'gate') enterTerminal(tgt.gate.userData.targetId);
@@ -733,14 +862,17 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
         text: intro,
         ai: mireiAI,
         buttons: [
-          { t: '✨ Talk to Angewomon', fn: () => mireiAngeAI.speak(`Tamer ${mem.tamerName} greeted you beside Mirei at Kernel Nexus.`, (p, a, s) => speech.generate(p, a, s, { priority: true })).then((r) => openDialog({ name: "Angewomon (Mirei's Partner)", portrait: spriteURL('angewomon'), text: r, ai: mireiAngeAI, buttons: [{ t: 'Close', fn: closeDialog }] })) },
-          { t: '🦇 Talk to LadyDevimon', fn: () => mireiLadyAI.speak(`Tamer ${mem.tamerName} greeted you beside Mirei at Kernel Nexus.`, (p, a, s) => speech.generate(p, a, s, { priority: true })).then((r) => openDialog({ name: "LadyDevimon (Mirei's Partner)", portrait: spriteURL('lady_devimon'), text: r, ai: mireiLadyAI, buttons: [{ t: 'Close', fn: closeDialog }] })) },
+          { t: 'Talk to Angewomon', fn: () => mireiAngeAI.speak(`Tamer ${mem.tamerName} greeted you beside Mirei at Kernel Nexus.`, (p, a, s) => speech.generate(p, a, s, { priority: true })).then((r) => openDialog({ name: "Angewomon (Mirei's Partner)", portrait: spriteURL('angewomon'), text: r, ai: mireiAngeAI, buttons: [{ t: 'Close', fn: closeDialog }] })) },
+          { t: 'Talk to LadyDevimon', fn: () => mireiLadyAI.speak(`Tamer ${mem.tamerName} greeted you beside Mirei at Kernel Nexus.`, (p, a, s) => speech.generate(p, a, s, { priority: true })).then((r) => openDialog({ name: "LadyDevimon (Mirei's Partner)", portrait: spriteURL('lady_devimon'), text: r, ai: mireiLadyAI, buttons: [{ t: 'Close', fn: closeDialog }] })) },
+          ...questButtonsFor('mirei'),
           { t: 'Leave', fn: closeDialog },
         ],
       });
       save();
     }
+    else if (tgt.kind === 'egg') { questEvent({ type: 'pickupEgg' }); if (eggProp) eggProp.visible = false; toast('You picked up the lost Digi-Egg. Carry it to Primary Village (Dark Area).'); save(); }
     else if (tgt.kind === 'archive') openArchiveModal();
+    else if (tgt.kind === 'deliver') { questEvent({ type: 'deliverEgg' }); if (eggProp) eggProp.visible = quests.state.active.kd_escort ? true : false; toast('The lost Digi-Egg is safe at Primary Village.'); save(); }
     else if (tgt.kind === 'rebirth') openRebirthModal();
     else if (tgt.kind === 'host') talkToHost(tgt.hostId);
     else if (tgt.kind === 'ygg') talkToYggdrasil();
@@ -763,14 +895,15 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
           text: reply,
           ai: w.ai,
           buttons: [
-            { t: '⚔ Battle (Absorb Data)', fn: () => { closeDialog(); startBattle(w); } },
-            { t: '🤝 Befriend (+Kindness)', fn: () => {
+            { t: 'Battle (Absorb Data)', fn: () => { closeDialog(); startBattle(w); } },
+            { t: 'Befriend (+Kindness)', fn: () => {
               w.ai.updateRelationship('tamer', mem.tamerName, 0.35, 'chat');
               w.ai.recordEvent(`Tamer ${mem.tamerName} greeted me kindly in ${TERMINAL_META[currentTerminal].name}`, 'befriend', { joy: 0.25, fear: -0.2 });
               worldSim.state.reputation.kindness += 1;
               worldSim.addGossip(w.spec.name, `you showed kindness in ${TERMINAL_META[currentTerminal].name}`, currentTerminal);
               engine.adjustBond(3);
-              toast(`🤝 Befriended ${w.spec.name}!`);
+              toast(`Befriended ${w.spec.name}!`);
+              questEvent({ type: 'befriend', terminal: currentTerminal });
               closeDialog(); save();
             }},
             { t: 'Leave', fn: closeDialog },
@@ -787,9 +920,9 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
     if ($('pImg')) $('pImg').src = spriteURL(st.species);
     if ($('pName')) $('pName').textContent = `${st.name} [${spec.attribute || 'Free'}]`;
     if ($('pSub')) $('pSub').textContent = `${spec.stage || st.stage} · Bond ${st.bond} · Data ${mem.dataLoad || 0}%`;
-    if ($('pBars')) $('pBars').textContent = `🍖${st.hunger ?? 0} ⚡${st.energy ?? 0} ❤️${st.bond ?? 0}`;
+    if ($('pBars')) $('pBars').textContent = `Hunger ${st.hunger ?? 0} | Strength ${st.strength ?? 0} | Bond ${st.bond ?? 0}`;
     const db = $('decreeBadge');
-    if (db) db.textContent = '📡 ' + worldSim.getDecree().title;
+    if (db) db.textContent = '' + worldSim.getDecree().title;
   }
 
   document.querySelectorAll('[data-act]').forEach((btn) => {
@@ -807,8 +940,10 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
       if (act === 'ai') { openAISettingsModal(); return; }
       if (act === 'dex') { openDexModal(); return; }
       if (act === 'archive') { openArchiveModal(); return; }
-      if (act === 'quiet') { mem.quiet = !mem.quiet; btn.textContent = mem.quiet ? '🔕 Quiet: ON' : '🔔 Quiet: OFF'; toast(mem.quiet ? 'Partner quiet mode ON' : 'Partner chatter ON'); save(); return; }
-      if (act === 'sfx') { const m = SFX.toggle(); btn.textContent = m ? '🔇 SFX: OFF' : '🔊 SFX: ON'; return; }
+      if (act === 'quests') { openQuestLog(); return; }
+      if (act === 'amb') { const on = Ambience.toggle(); btn.textContent = on ? 'Ambience: ON' : 'Ambience: OFF'; return; }
+      if (act === 'quiet') { mem.quiet = !mem.quiet; btn.textContent = mem.quiet ? 'Quiet: ON' : 'Quiet: OFF'; toast(mem.quiet ? 'Partner quiet mode ON' : 'Partner chatter ON'); save(); return; }
+      if (act === 'sfx') { const m = SFX.toggle(); btn.textContent = m ? 'SFX: OFF' : 'SFX: ON'; Ambience.syncMute(); return; }
       engine.act(act);
       partnerAI.recordEvent(`Tamer performed care action: ${act}`, 'care', { joy: 0.12, loneliness: -0.15 });
       if (act === 'feed' || act === 'clean' || act === 'heal') worldSim.state.reputation.kindness += 1;
@@ -847,8 +982,8 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
         if (!res.ok) { if (gHint) gHint.textContent = res.reason; return; }
         $('tamerNameInput').value = res.user.name;
         const cs = await cloudLoad();
-        if (cs && hydrateSave(cs)) { ensurePartnerAI(); toast('☁️ Loaded cloud save!'); }
-        if (gHint) gHint.textContent = '✅ Signed in as ' + res.user.name;
+        if (cs && hydrateSave(cs)) { ensurePartnerAI(); toast('Loaded cloud save!'); }
+        if (gHint) gHint.textContent = 'Signed in as ' + res.user.name;
       };
     }
 
@@ -870,7 +1005,7 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
       // Living world while away summary!
       const away = worldSim.simulateAway();
       if (away && away.events.length) {
-        openModal(`🌐 While You Were Away (${away.elapsedMin} min)`,
+        openModal(`While You Were Away (${away.elapsedMin} min)`,
           `<p>The Digital World kept evolving while you were offline:</p><ul>${away.events.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>`);
       }
       save();
@@ -906,14 +1041,14 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
         worldSim.logChronicle('evolution', `${mem.tamerName}'s ${oldName} digivolved into ${st.name}!`);
         triggerEvoBurst(pPos.x, pPos.y, pPos.z, 0x38bdf8); showEvoBanner('DIGIVOLUTION!', `${oldName} → ${st.name}`);
         setPartnerBubble(`I digivolved into ${st.name}!`, 7);
-        toast(`✨ DIGIVOLUTION! ${oldName} → ${st.name}!`);
+        toast(`DIGIVOLUTION! ${oldName} → ${st.name}!`);
         save();
       }
       // Detect death -> Primary Village rebirth notice
       if (!st.alive && !mem._deathNotified) {
         mem._deathNotified = true;
         worldSim.logChronicle('rebirth', `${st.name}'s data scattered — a Digi-Egg awaits at Primary Village.`);
-        toast('💔 Partner data scattered! Visit Primary Village (Dark Area terminal) for Digi-Egg rebirth.');
+        toast('Partner data scattered! Visit Primary Village (Dark Area terminal) for Digi-Egg rebirth.');
       } else if (st.alive) {
         mem._deathNotified = false;
       }
@@ -970,6 +1105,11 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
       }
     }
 
+    Ambience.update(dt);
+    refreshEggProp();
+
+    if (dlgOpen && talkAnchor && Math.hypot(player.pos.x - talkAnchor.x, player.pos.z - talkAnchor.z) > 4) closeDialog();
+
     // Update wild Digimon
     const isNight = sky && (sky.timeOfDay < 0.22 || sky.timeOfDay > 0.78);
     updateWilds(dt, player.pos, camera, isNight);
@@ -996,6 +1136,8 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
     openAISettingsModal,
     openDexModal,
     openStatusModal,
+    closeDialog,
+    closeTopUI,
     startWorldForTest: () => { loggedIn = true; input.enabled = true; enterTerminal('hub', true); },
   };
 }

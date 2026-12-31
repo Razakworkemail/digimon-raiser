@@ -96,13 +96,13 @@ export function partnerQuestion(st, rnd = Math.random) {
   if (!st || !st.alive || st.sleeping) return null;
   const n = st.name;
   if (st.hunger <= 1) return { mood: 'hungry', text: n + ' tugs at you: "I\'m hungry..."', answers: [
-    { t: '🍖 Feed it', action: 'feedMeat', reply: '"Yum! Thank you!"' }, { t: 'Later', reply: '"...okay."' } ] };
+    { t: 'Feed it', action: 'feedMeat', reply: '"Yum! Thank you!"' }, { t: 'Later', reply: '"...okay."' } ] };
   if (st.strength <= 1) return { mood: 'weak', text: n + ': "I feel so weak..."', answers: [
-    { t: '💊 Vitamin', action: 'feedVitamin', reply: '"I feel stronger!"' }, { t: 'Later', reply: '"...okay."' } ] };
+    { t: 'Vitamin', action: 'feedVitamin', reply: '"I feel stronger!"' }, { t: 'Later', reply: '"...okay."' } ] };
   if (st.night) return { mood: 'sleepy', text: n + ' yawns: "I\'m sleepy..."', answers: [
-    { t: '💡 Lights off', action: 'lights', reply: '"Good night..."' }, { t: 'Stay up a bit', reply: '"Just a little longer then."' } ] };
+    { t: 'Lights off', action: 'lights', reply: '"Good night..."' }, { t: 'Stay up a bit', reply: '"Just a little longer then."' } ] };
   const qs = [
-    { text: n + ': "Wanna play?"', answers: [ { t: '🎾 Play', action: 'play', reply: '"Yay!"' }, { t: 'Not now', reply: '"Aww."' } ] },
+    { text: n + ': "Wanna play?"', answers: [ { t: 'Play', action: 'play', reply: '"Yay!"' }, { t: 'Not now', reply: '"Aww."' } ] },
     { text: n + ': "Tamer, what is that big castle?"', answers: [
       { t: 'Yggdrasil\'s home', bond: 1, reply: '"She looks scary... but kind?"' },
       { t: 'A place for the worthy', bond: 1, reply: '"I want to be worthy!"' } ] },

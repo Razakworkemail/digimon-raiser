@@ -159,7 +159,7 @@ export function textSprite(text, height, opts = {}) {
 // Floating speech bubble for autonomous AI heart chatter
 export function bubbleSprite(text, height = 0.72) {
   const clean = String(text || '').slice(0, 74) + (String(text || '').length > 74 ? '…' : '');
-  return textSprite('💬 ' + clean, height, {
+  return textSprite(clean, height, {
     bg: 'rgba(10, 22, 38, 0.88)',
     border: '#38bdf8',
     color: '#e0f2fe',
@@ -178,23 +178,48 @@ export function knightSprite(colour, cape, height) {
   }, 64, 96, height, { pixel: true, cy: 0.01, alphaTest: 0.5 });
 }
 
-// Drawn pixel-art billboard for Mirei Mikagura (human-scale ~1.68 m)
+// Original drawn billboard for Mirei Mikagura (human-scale 1.68 m), drawn at 2x pixel density.
+// An original drawing for this project, not copied from any official art.
 export function mireiSprite(height = 1.68) {
+  const W = 64, H = 128;
   return canvasSprite((g) => {
-    const P = (c, x, y, ww, hh) => { g.fillStyle = c; g.fillRect(x, y, ww, hh); };
-    // Long dark-violet hair
-    P('#1e1b2e', 18, 8, 28, 36);
-    // Face & glasses
-    P('#f6d7c3', 23, 14, 18, 16);
-    P('#38bdf8', 25, 19, 6, 4); P('#38bdf8', 33, 19, 6, 4);
-    P('#111827', 24, 18, 16, 1);
-    // Violet-indigo Threshold Theater coat & dark dress
-    P('#312e81', 16, 30, 32, 34);
-    P('#e0e7ff', 27, 30, 10, 16);
-    P('#a855f7', 29, 32, 6, 14);
-    P('#1e1b4b', 20, 64, 24, 16);
-    // Legs & boots
-    P('#f6d7c3', 23, 80, 6, 8); P('#f6d7c3', 35, 80, 6, 8);
-    P('#111827', 22, 86, 8, 10); P('#111827', 34, 86, 8, 10);
-  }, 64, 96, height, { pixel: true, cy: 0.0, alphaTest: 0.4 });
+    const P = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+    const hair = '#2a2340', hairHi = '#4a3f6b', skin = '#f3d3bf', skinSh = '#d9ad97';
+    const coat = '#eceaf6', coatSh = '#c5c1dc', dress = '#2b2650', accent = '#8b5cf6', boot = '#1a1730';
+    // back hair
+    P(hair, 18, 10, 28, 62); P(hair, 15, 30, 4, 40); P(hair, 45, 30, 4, 40);
+    P(hairHi, 20, 14, 3, 50); P(hairHi, 41, 16, 2, 46);
+    // legs + boots
+    P(skin, 25, 92, 5, 18); P(skin, 34, 92, 5, 18);
+    P(boot, 23, 106, 8, 20); P(boot, 33, 106, 8, 20);
+    P('#3b3560', 23, 106, 8, 3); P('#3b3560', 33, 106, 8, 3);
+    // dress / skirt
+    P(dress, 21, 62, 22, 32); P('#3a3468', 21, 88, 22, 6);
+    // lab coat
+    P(coat, 15, 44, 10, 48); P(coat, 39, 44, 10, 48);
+    P(coatSh, 15, 44, 3, 48); P(coatSh, 46, 44, 3, 48);
+    P(coat, 17, 42, 30, 6);
+    // collar + accent tie
+    P(dress, 28, 44, 8, 20); P(accent, 30, 46, 4, 12);
+    // arms
+    P(coat, 11, 48, 6, 30); P(coat, 47, 48, 6, 30);
+    P(skin, 11, 78, 6, 6); P(skin, 47, 78, 6, 6);
+    // neck + face
+    P(skinSh, 29, 38, 6, 6);
+    P(skin, 23, 18, 18, 21);
+    P(skin, 21, 24, 2, 8); P(skin, 41, 24, 2, 8);
+    // fringe
+    P(hair, 21, 12, 22, 8); P(hair, 21, 18, 5, 10); P(hair, 38, 18, 5, 10); P(hair, 30, 18, 4, 5);
+    P(hairHi, 26, 13, 6, 2);
+    // glasses
+    g.strokeStyle = '#7dd3fc'; g.lineWidth = 1.5;
+    g.strokeRect(24.5, 26.5, 6, 5); g.strokeRect(33.5, 26.5, 6, 5);
+    P('#7dd3fc', 30, 28, 4, 1);
+    // eyes behind glasses
+    P('#3b2f5c', 26, 28, 3, 2); P('#3b2f5c', 35, 28, 3, 2);
+    // mouth
+    P('#b5707a', 30, 35, 4, 1);
+    // coat buttons
+    P(accent, 26, 68, 2, 2); P(accent, 36, 68, 2, 2);
+  }, W, H, height, { pixel: true, cy: 0.0, alphaTest: 0.4 });
 }

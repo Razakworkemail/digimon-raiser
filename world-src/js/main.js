@@ -10,6 +10,7 @@ import { createPlayer } from './player.js';
 import { buildNetworkTerminals, TERMINAL_META, getTerminalGround } from './terminals.js';
 import { createGame } from './digi/game.js';
 import { CASTLE } from './config.js';
+import { decorateTerminals } from './ambience.js';
 
 const isMobile = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 document.body.classList.toggle('touch', isMobile);
@@ -52,6 +53,14 @@ sky.dayLength = 1e9;
 
 // ---------- Network Terminals (Hub, Iliad, Shambala, Dark Area) ----------
 const { terminals: netTerminals, updateTerminals, makeGate } = buildNetworkTerminals(scene);
+const ambience = decorateTerminals(netTerminals, { isMobile });
+// Lighting depth for the network terminals
+const netSun = new THREE.DirectionalLight(0xdbeafe, 1.1);
+netSun.position.set(40, 80, 30);
+scene.add(netSun);
+const netRim = new THREE.PointLight(0x38bdf8, 60, 90, 1.6);
+netRim.position.set(0, 12, -10);
+scene.add(netRim);
 
 // Add Return Gate inside Royal Kingdom near the road
 const kgY = getGroundHeight(-26, 26);
@@ -112,7 +121,7 @@ function setQuality(h) {
   if (skySys.sun.shadow.map) { skySys.sun.shadow.map.dispose(); skySys.sun.shadow.map = null; }
   setScatterQuality(h, isMobile);
   const qBtn = document.getElementById('qualityBtn');
-  if (qBtn) qBtn.textContent = '⚙ ' + (h ? 'HIGH' : 'LOW');
+  if (qBtn) qBtn.textContent = '' + (h ? 'HIGH' : 'LOW');
 }
 const qParam = new URLSearchParams(location.search).get('quality');
 setQuality(qParam === 'high' ? true : qParam === 'low' ? false : high);
@@ -125,8 +134,8 @@ input.onKey = (code) => {
   if (code === 'KeyM') { const m = document.getElementById('minimap'); if (m) m.style.display = m.style.display === 'none' ? 'block' : 'none'; }
   if (code === 'KeyH') { const h = document.getElementById('help'); if (h) h.style.display = h.style.display === 'none' ? 'block' : 'none'; }
   if (code === 'Escape') {
-    const mo = document.getElementById('modalOverlay');
-    if (mo && mo.style.display === 'flex') mo.style.display = 'none';
+    if (game.closeTopUI) game.closeTopUI();
+    else { const mo = document.getElementById('modalOverlay'); if (mo && mo.style.display === 'flex') mo.style.display = 'none'; }
   }
 };
 
@@ -155,7 +164,10 @@ renderer.setAnimationLoop(() => {
     if (kingdomGate) kingdomGate.userData.torus.rotation.z += dt * 0.7;
   } else {
     updateTerminals(dt, elapsed, activeTerminal);
+    ambience.update(dt, elapsed, activeTerminal, player.pos);
   }
+  netSun.visible = activeTerminal !== 'kingdom';
+  netRim.visible = activeTerminal !== 'kingdom';
   hud.update(dt, player.pos, player.yaw);
   renderer.render(scene, camera);
 });

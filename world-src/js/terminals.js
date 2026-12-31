@@ -286,7 +286,7 @@ export function buildNetworkTerminals(scene) {
     const kp = new THREE.Mesh(new THREE.BoxGeometry(2.2, 3.2, 0.8), new THREE.MeshStandardMaterial({ color: 0x132a46, emissive: 0x0c4a6e, emissiveIntensity: 0.5 }));
     kp.position.y = 1.6;
     kiosk.add(kp);
-    const kl = textSprite('📘 Lore Archive: What Makes a Digimon?', 0.78, { bold: true, color: '#e0f2fe', bg: 'rgba(8,24,44,0.88)', border: '#38bdf8' });
+    const kl = textSprite('Lore Archive: What Makes a Digimon?', 0.78, { bold: true, color: '#e0f2fe', bg: 'rgba(8,24,44,0.88)', border: '#38bdf8' });
     kl.position.y = 4.2;
     kiosk.add(kl);
     root.add(kiosk);
@@ -401,7 +401,7 @@ export function buildNetworkTerminals(scene) {
       egg.position.set(Math.cos(a) * 5.2, 1.5 + (i % 2) * 0.4, Math.sin(a) * 5.2);
       pv.add(egg);
     }
-    const pvLbl = textSprite('🥚 Primary Village — Digi-Egg Rebirth', 0.85, { bold: true, color: '#fef3c7', bg: 'rgba(10,36,36,0.88)', border: '#2dd4bf' });
+    const pvLbl = textSprite('Primary Village — Digi-Egg Rebirth', 0.85, { bold: true, color: '#fef3c7', bg: 'rgba(10,36,36,0.88)', border: '#2dd4bf' });
     pvLbl.position.y = 4.6;
     pv.add(pvLbl);
     root.add(pv);
