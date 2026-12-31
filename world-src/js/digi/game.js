@@ -19,6 +19,7 @@ import { SFX } from './sound.js';
 import { Ambience } from './ambience-audio.js';
 import { createQuestLog, QUESTS } from './quests.js';
 import { createBattleUI } from './battle.js';
+import { createStory } from './story.js';
 
 const SAVE_KEY = 'digimon-world-save-v1';
 const $ = (id) => document.getElementById(id);
@@ -58,6 +59,8 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
   let currentTerminal = 'hub';
   let activeBurst = null;
   let quests = createQuestLog(null);
+  let savedStory = null;
+  let story = null;
   let battleUI = null;
 
   // --- Save / Load ---
@@ -72,6 +75,7 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
       Object.assign(mem, raw.mem || {});
       worldSim = createWorldSim(rules, raw.worldSim);
       quests = createQuestLog(raw.quests);
+      savedStory = raw.story || null;
       if (raw.speechCfg) Object.assign(speech.cfg, raw.speechCfg, { mode: raw.speechCfg.mode === 'webllm' ? 'procedural' : raw.speechCfg.mode });
       return true;
     } catch { return false; }
@@ -88,7 +92,7 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
       if (w.ai.memory.length > 0) mem.hearts[w.uid] = w.ai.serialize();
     }
     mem.terminal = currentTerminal;
-    const payload = { engine: engine.serialize(), mem, worldSim: worldSim.serialize(), speechCfg: speech.cfg, quests: quests.serialize() };
+    const payload = { engine: engine.serialize(), mem, worldSim: worldSim.serialize(), speechCfg: speech.cfg, quests: quests.serialize(), story: story ? story.serialize() : savedStory };
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(payload)); } catch {}
     if (getFirebaseUser()) cloudSave(payload);
   }
@@ -264,11 +268,56 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
     return { ...k, pos: new THREE.Vector3(k.x, gy, k.z), group: grp, ai: knightAIs[k.id], fallbackIdx: idx };
   });
 
+  // --- Main Story: "The Silence of Primary Village" ---
+  story = createStory({
+    scene, player, camera, isMobile, toast, saved: savedStory,
+    darkRoot: netTerminals.darkarea && netTerminals.darkarea.root,
+    ground: (t, x, z) => getTerminalGround(t, x, z),
+    terminal: () => currentTerminal,
+    enterTerminal: (id) => enterTerminal(id, true),
+    partnerPos: () => pPos,
+    partnerName: () => engine.getStatus().name,
+    partnerSpecies: () => engine.getStatus().species,
+    tamer: () => mem.tamerName,
+    setInputEnabled: (on) => { input.enabled = on && loggedIn; },
+    closeDialog: () => { if (dlgOpen) closeDialog(); },
+    openModal: (t, h, m) => openModal(t, h, m),
+    closeModal: () => closeModal(),
+    save: () => save(),
+    chronicle: (k, t) => worldSim.logChronicle(k, t),
+    gossip: (who, rumor) => worldSim.addGossip(who, rumor, currentTerminal),
+    reputation: (r) => { for (const [k, v] of Object.entries(r)) worldSim.state.reputation[k] = (worldSim.state.reputation[k] || 0) + v; },
+    remember: (who, text, delta) => {
+      const ai = who === 'partner' ? partnerAI : who === 'mirei' ? mireiAI : hostAIs[who];
+      if (ai) ai.recordEvent(text, 'story', delta || null);
+    },
+    partnerSay: (t) => setPartnerBubble(t, 7),
+    reward: ({ bond = 0, data = 0 }) => { for (let left = bond; left > 0; left -= 5) engine.act('adjustBond', { amount: Math.min(5, left), reason: 'story reward' }); if (data) mem.dataLoad = (mem.dataLoad || 0) + data; refreshHUD(); },
+    evolvePartner: () => storyEvolve(),
+  });
+
+  // Story climax evolution: advance the partner one stage along its evolution tree.
+  function storyEvolve() {
+    try {
+      const st = engine.getStatus();
+      const opts = (rules.evolutions || []).filter((e) => e.from === st.species && e.kind !== 'dna');
+      if (!opts.length) { engine.act('adjustBond', { amount: 5, reason: 'story' }); engine.act('adjustBond', { amount: 5, reason: 'story' }); triggerEvoBurst(pPos.x, pPos.y, pPos.z, 0xfde68a); showEvoBanner('BOND RESONANCE!', st.name + "'s Digicore shines with your bond"); return; }
+      const pick = opts.find((e) => !e.fallback) || opts[0];
+      const raw = JSON.parse(engine.serialize());
+      raw.state.species = pick.to;
+      raw.state.stageMinutes = 0;
+      if (Array.isArray(raw.state.history)) raw.state.history.push(pick.to);
+      engine.load(raw);
+      lastSpec = st.species; // let the main loop play the normal digivolution cutscene
+    } catch (e) { engine.act('adjustBond', { amount: 5, reason: 'story' }); engine.act('adjustBond', { amount: 5, reason: 'story' }); }
+  }
+
   // --- Terminal Switching ---
   watchPhoneFPS(() => { const el = document.getElementById ? document.getElementById('fps') : null; return el ? parseInt(el.textContent, 10) || 0 : 0; });
   function enterTerminal(termId, quietWarp = false) {
     const mb = document.querySelector ? document.querySelector('[data-act="models"]') : null; if (mb) mb.textContent = getModelMode() === '3d' ? 'Models: 3D' : 'Models: Sprites';
     const id = TERMINAL_META[termId] ? termId : 'hub';
+    if (story && id !== currentTerminal) { const why = story.gateLocked(id); if (why) { toast(why); return; } }
     currentTerminal = id;
     mem.terminal = id;
     switchTerminal(id);
@@ -320,6 +369,7 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
     input.enabled = loggedIn;
   }
   function closeTopUI() {
+    if (story && story.closeIfPlaying()) return true;
     if ($('dialog').style.display === 'flex') { closeDialog(); return true; }
     if ($('battle').style.display === 'flex') {
       if (battleUI && battleUI.isActive()) return true; // use Flee during an active fight
@@ -386,7 +436,7 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
     const h = HOSTS[hostId];
     const ai = hostAIs[hostId];
     const gossip = worldSim.randomGossipLine(h.name);
-    const intro = !mem.metHosts[hostId] ? h.greeting : (gossip ? `${h.greeting} Word reached my server: ${gossip}.` : h.greeting);
+    const intro = (!mem.metHosts[hostId] ? h.greeting : (gossip ? `${h.greeting} Word reached my server: ${gossip}.` : h.greeting)) + (story ? story.npcReaction(hostId) : '');
     mem.metHosts[hostId] = true;
     ai.recordEvent(`Tamer ${mem.tamerName} visited ${TERMINAL_META[currentTerminal].name}`, 'host visit', { joy: 0.1 });
     const buttons = [];
@@ -401,7 +451,7 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
             fn: () => {
               mem.answers[q.id] = o.t;
               const mult = worldSim.getDecree().bondBonus || 1;
-              engine.adjustBond(Math.round(o.bond * mult));
+              engine.act('adjustBond', { amount: Math.round(o.bond * mult) });
               worldSim.state.reputation.wisdom += 2;
               worldSim.addGossip(h.name, `you answered wisely at ${TERMINAL_META[currentTerminal].name}`, currentTerminal);
               openDialog({ name: h.name, portrait: ASSETS.yggdrasil, text: o.reply, ai, buttons: [{ t: 'Thank you', fn: closeDialog }] });
@@ -433,7 +483,7 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
             t: o.t,
             fn: () => {
               mem.answers[q.id] = o.t;
-              engine.adjustBond(o.bond || 5);
+              engine.act('adjustBond', { amount: o.bond || 5 });
               worldSim.state.reputation.kindness += 2;
               openDialog({ name: 'Yggdrasil', portrait: ASSETS.yggdrasil, text: o.reply, ai: hostAIs.yggdrasil, buttons: [{ t: 'Understood', fn: closeDialog }] });
               save();
@@ -443,7 +493,7 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
       });
     }
     buttons.push({ t: 'Leave', fn: closeDialog });
-    openDialog({ name: 'Yggdrasil', portrait: ASSETS.yggdrasil, text: lines.join(' '), ai: hostAIs.yggdrasil, buttons });
+    openDialog({ name: 'Yggdrasil', portrait: ASSETS.yggdrasil, text: lines.join(' ') + (story ? story.npcReaction('yggdrasil') : ''), ai: hostAIs.yggdrasil, buttons });
     save();
   }
 
@@ -454,7 +504,7 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
     const done = quests.event(ev);
     for (const d of done) {
       const r = d.reward || {};
-      if (r.bond) engine.adjustBond(Math.min(5, r.bond));
+      if (r.bond) engine.act('adjustBond', { amount: Math.min(5, r.bond) });
       if (r.data) mem.dataLoad = (mem.dataLoad || 0) + r.data;
       for (const k of ['kindness', 'valor', 'wisdom']) if (r[k]) worldSim.state.reputation[k] += r[k];
       worldSim.logChronicle('quest', `Quest complete: ${d.title} (${d.giverName}). Reward: +${r.bond || 0} bond, +${r.data || 0}% Data Load.`);
@@ -546,7 +596,7 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
     const er = engine.act('battle', { won, opponent: w.species });
     // The engine resolves its own care-loop battle; nudge bond so the care loop follows the real-time outcome.
     const engineWon = er && er.ok ? !!er.win : won;
-    if (er && er.ok && engineWon !== won) engine.adjustBond(won ? 3 : -3);
+    if (er && er.ok && engineWon !== won) engine.act('adjustBond', { amount: won ? 3 : -3 });
     if (er && !er.ok) $('bStats').innerHTML += '<div><small>' + esc(er.message || '') + '</small></div>';
     if (won) {
       SFX.win();
@@ -817,6 +867,7 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
         return { kind: 'gate', gate: gt, label: `[E] Enter Gate → ${gt.userData.label}` };
       }
     }
+    if (story && story.interactGazimon()) return { kind: 'gazimon', label: '[E] Approach the corrupted Gazimon' };
     // Check Mirei Mikagura & her partners in Hub
     if (currentTerminal === 'hub' && Math.hypot(mireiPos.x - px, mireiPos.z - pz) < 6.0) {
       return { kind: 'mirei', label: '[E] Speak with Mirei Mikagura (+ Angewomon & LadyDevimon)' };
@@ -858,10 +909,11 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
     if (!loggedIn || dlgOpen || performance.now() < interactBlockedUntil) return;
     const tgt = findInteractTarget();
     if (!tgt) return;
+    if (story && story.onInteract(tgt.kind, tgt)) return;
     if (tgt.kind === 'gate') enterTerminal(tgt.gate.userData.targetId);
     else if (tgt.kind === 'mirei') {
       const gossip = worldSim.randomGossipLine('Mirei Mikagura');
-      const intro = "I am Mirei Mikagura. I exist between servers — kept anchored only by the light and shadow of my partners, Angewomon and LadyDevimon. Your partner's Phase Electron waveform is unusually clear." + (gossip ? " Even across terminals, data whispers: " + gossip + "." : "");
+      const intro = "I am Mirei Mikagura. I exist between servers — kept anchored only by the light and shadow of my partners, Angewomon and LadyDevimon. Your partner's Phase Electron waveform is unusually clear." + (story ? story.npcReaction('mirei') : '') + (gossip ? " Even across terminals, data whispers: " + gossip + "." : "");
       mireiAI.recordEvent(`Spoke with Tamer ${mem.tamerName} at Kernel Nexus`, 'tamer chat', { loneliness: -0.18, curiosity: 0.08 });
       openDialog({
         name: 'Mirei Mikagura (Threshold Theater)',
@@ -908,7 +960,7 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
               w.ai.recordEvent(`Tamer ${mem.tamerName} greeted me kindly in ${TERMINAL_META[currentTerminal].name}`, 'befriend', { joy: 0.25, fear: -0.2 });
               worldSim.state.reputation.kindness += 1;
               worldSim.addGossip(w.spec.name, `you showed kindness in ${TERMINAL_META[currentTerminal].name}`, currentTerminal);
-              engine.adjustBond(3);
+              engine.act('adjustBond', { amount: 3 });
               toast(`Befriended ${w.spec.name}!`);
               questEvent({ type: 'befriend', terminal: currentTerminal });
               closeDialog(); save();
@@ -938,6 +990,7 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
       const act = btn.dataset.act;
       SFX.beep();
       if (act === 'status') { openStatusModal(); return; }
+      if (act === 'talk' && story && story.onPartnerTalk()) return;
       if (act === 'talk') {
         const st = engine.getStatus();
         partnerAI.speak(`Tamer ${mem.tamerName} wants to chat in ${TERMINAL_META[currentTerminal].name}. Bond voice: ${worldSim.partnerVoiceStyle(partnerAI)}.`, (p, a, s) => speech.generate(p, a, s, { priority: true }))
@@ -948,6 +1001,7 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
       if (act === 'dex') { openDexModal(); return; }
       if (act === 'archive') { openArchiveModal(); return; }
       if (act === 'quests') { openQuestLog(); return; }
+      if (act === 'story') { story.openJournal(); return; }
       if (act === 'amb') { const on = Ambience.toggle(); btn.textContent = on ? 'Ambience: ON' : 'Ambience: OFF'; return; }
       if (act === 'models') { const m = setModelMode(getModelMode() === '3d' ? 'sprite' : '3d'); btn.textContent = m === '3d' ? 'Models: 3D' : 'Models: Sprites'; toast(m === '3d' ? '3D figures ON' : 'Sprite billboards ON'); return; }
     if (act === 'quiet') { mem.quiet = !mem.quiet; btn.textContent = mem.quiet ? 'Quiet: ON' : 'Quiet: OFF'; toast(mem.quiet ? 'Partner quiet mode ON' : 'Partner chatter ON'); save(); return; }
@@ -1016,6 +1070,7 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
         openModal(`While You Were Away (${away.elapsedMin} min)`,
           `<p>The Digital World kept evolving while you were offline:</p><ul>${away.events.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>`);
       }
+      story.onGameStart(isNew);
       save();
     };
 
@@ -1116,6 +1171,7 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
 
     Ambience.update(dt);
     refreshEggProp();
+    if (story) story.update(dt);
 
     if (dlgOpen && talkAnchor && Math.hypot(player.pos.x - talkAnchor.x, player.pos.z - talkAnchor.z) > 4) closeDialog();
 
@@ -1148,5 +1204,6 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
     closeDialog,
     closeTopUI,
     startWorldForTest: () => { loggedIn = true; input.enabled = true; enterTerminal('hub', true); },
+    get story() { return story; },
   };
 }

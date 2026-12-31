@@ -7,6 +7,10 @@ Live links (GitHub Pages):
 
 ---
 
+## Main Story
+
+The Digital World has a main story: **The Silence of Primary Village** (5 chapters + epilogue, with cutscenes, choices and a Story Journal). Start a new game to see the prologue, or tap **📖 Story**. Full plot and chapter list: [STORY.md](STORY.md).
+
 ## Terminals & Host Computers
 
 All 5 terminals share the same `github.io` origin and `localStorage` save (`digimon-world-save-v1`), so your partner, bond, memories, Data Load, and Chronicle travel with you through glowing Data-Packet Terminal Gates (or the top terminal switcher):
