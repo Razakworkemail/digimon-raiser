@@ -2,6 +2,8 @@
 // Priority: detailed HD GLB -> voxel GLB -> camera-facing sprite.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import rules from '../../data/world-rules.json';
+import { STAGE_HEIGHT, speciesHeight } from './model-sizes.js';
 
 let manifestPromise = null;
 const loader = new GLTFLoader();
@@ -182,9 +184,36 @@ function cloneHD(source) {
       skeletons.set(o.skeleton, sk);
     }
     dst[i].bind(sk, o.bindMatrix);
+    dst[i].boundingBox = null;
+    dst[i].boundingSphere = null;
     dst[i].frustumCulled = false;
   });
   return clone;
+}
+
+const hdBoundsCache = new WeakMap();
+
+// Measure the actual vertices after skinning and the initial animation pose.
+function hdBounds(gltf, hd, outer) {
+  const key = (hd.upAxis || 'Y') + ':' + (hd.rotationY || 0);
+  let cache = hdBoundsCache.get(gltf);
+  if (!cache) { cache = new Map(); hdBoundsCache.set(gltf, cache); }
+  if (cache.has(key)) return cache.get(key).clone();
+  outer.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  const v = new THREE.Vector3();
+  outer.traverse((o) => {
+    if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
+    const count = o.geometry.attributes.position.count;
+    for (let i = 0; i < count; i++) {
+      o.getVertexPosition(i, v);
+      v.applyMatrix4(o.matrixWorld);
+      box.expandByPoint(v);
+    }
+    if (o.isSkinnedMesh) { o.boundingBox = null; o.boundingSphere = null; }
+  });
+  cache.set(key, box.clone());
+  return box;
 }
 
 function makeHD(rec, gltf, hd) {
@@ -232,11 +261,15 @@ function makeHD(rec, gltf, hd) {
     mixer.update(0);
   }
 
-  outer.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(outer);
-  if (box.isEmpty() || !(box.max.y - box.min.y > 0)) throw new Error('Empty HD model');
-  const h = Math.max(0.01, box.max.y - box.min.y);
-  const s = (rec.height / h) * (hd.scale || 1);
+  const box = hdBounds(gltf, hd, outer);
+  if (box.isEmpty() || ![box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z].every(Number.isFinite) || !(box.max.y - box.min.y > 0)) throw new Error('Empty HD model');
+  const h = box.max.y - box.min.y;
+  const stage = rules.species[rec.id]?.stage || (rec.id === 'cutemon' ? 'child' : null);
+  const limit = stage ? speciesHeight(rec.id, stage) : STAGE_HEIGHT.superUltimate;
+  const requested = Number.isFinite(rec.height) && rec.height > 0 ? rec.height : limit;
+  const target = Math.min(requested, limit);
+  const multiplier = Number.isFinite(hd.scale) && hd.scale > 0 ? hd.scale : 1;
+  const s = Math.min((target / h) * multiplier, target / h);
   const center = box.getCenter(new THREE.Vector3());
   // Preserve the artist's horizontal origin when it lies under the body; otherwise centre the model.
   const eps = 1e-4;
@@ -246,6 +279,7 @@ function makeHD(rec, gltf, hd) {
   motion.remove(content);
   normalized.add(content);
   motion.add(normalized);
+  normalized.name = 'hd-normalized';
   normalized.scale.setScalar(s);
   normalized.position.set(outside ? -center.x * s : 0, -box.min.y * s + (hd.yOffset || 0), outside ? -center.z * s : 0);
   return { outer, motion, mixer, actions };
@@ -258,9 +292,12 @@ function makeVoxel(rec, gltf, entry) {
   const s = (rec.height / h) * (entry.scale || 1);
   clone.scale.setScalar(s);
   clone.position.y = -box.min.y * s + (entry.yOffset || 0);
-  clone.name = 'glb-skin';
-  clone.userData.species = rec.id;
-  return { outer: clone, motion: null, mixer: null, actions: null };
+  // Keep normalization separate: whole-body animation changes the wrapper only.
+  const outer = new THREE.Group();
+  outer.name = 'glb-skin';
+  outer.userData.species = rec.id;
+  outer.add(clone);
+  return { outer, motion: null, mixer: null, actions: null };
 }
 
 function stopMixer(rec) {
