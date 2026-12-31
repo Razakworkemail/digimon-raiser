@@ -7,7 +7,7 @@ import { addCollider } from '../colliders.js';
 import { ASSETS } from '../assets.gen.js';
 import { TERMINAL_META, getTerminalGround } from '../terminals.js';
 import { makeDigiSprite, setDigiSpecies, faceSprite, imageSprite, mireiSprite, textSprite, bubbleSprite, spriteURL, tintable } from './billboards.js';
-import { tryAttachGLB } from './glb-loader.js';
+import { tryAttachGLB, updateGLBSkins, watchPhoneFPS, setModelMode, getModelMode } from './glb-loader.js';
 import { initWilds, updateWilds, wilds, nearestWild, defeat, scare, STAGE_HEIGHT, speciesHeight, inPeakZone } from './wild.js';
 import { yggdrasilLines, YGG_QUESTIONS, nextYggQuestion, KNIGHTS, knightLine, partnerQuestion } from './dialogue.js';
 import { LORE_ENTRIES, HOSTS } from './lore.js';
@@ -264,7 +264,9 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
   });
 
   // --- Terminal Switching ---
+  watchPhoneFPS(() => { const el = document.getElementById ? document.getElementById('fps') : null; return el ? parseInt(el.textContent, 10) || 0 : 0; });
   function enterTerminal(termId, quietWarp = false) {
+    const mb = document.querySelector ? document.querySelector('[data-act="models"]') : null; if (mb) mb.textContent = getModelMode() === '3d' ? 'Models: 3D' : 'Models: Sprites';
     const id = TERMINAL_META[termId] ? termId : 'hub';
     currentTerminal = id;
     mem.terminal = id;
@@ -942,7 +944,8 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
       if (act === 'archive') { openArchiveModal(); return; }
       if (act === 'quests') { openQuestLog(); return; }
       if (act === 'amb') { const on = Ambience.toggle(); btn.textContent = on ? 'Ambience: ON' : 'Ambience: OFF'; return; }
-      if (act === 'quiet') { mem.quiet = !mem.quiet; btn.textContent = mem.quiet ? 'Quiet: ON' : 'Quiet: OFF'; toast(mem.quiet ? 'Partner quiet mode ON' : 'Partner chatter ON'); save(); return; }
+      if (act === 'models') { const m = setModelMode(getModelMode() === '3d' ? 'sprite' : '3d'); btn.textContent = m === '3d' ? 'Models: 3D' : 'Models: Sprites'; toast(m === '3d' ? '3D voxel figures ON' : 'Sprite billboards ON'); return; }
+    if (act === 'quiet') { mem.quiet = !mem.quiet; btn.textContent = mem.quiet ? 'Quiet: ON' : 'Quiet: OFF'; toast(mem.quiet ? 'Partner quiet mode ON' : 'Partner chatter ON'); save(); return; }
       if (act === 'sfx') { const m = SFX.toggle(); btn.textContent = m ? 'SFX: OFF' : 'SFX: ON'; Ambience.syncMute(); return; }
       engine.act(act);
       partnerAI.recordEvent(`Tamer performed care action: ${act}`, 'care', { joy: 0.12, loneliness: -0.15 });
@@ -1071,6 +1074,7 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
     pPos.y = gy;
     partnerGroup.position.copy(pPos);
     faceSprite(partnerSprite, pvx, pvz, camera);
+    updateGLBSkins(dt, camera, player.pos, dlgOpen, performance.now() / 1000);
 
     if (partnerBubbleTimer > 0) {
       partnerBubbleTimer -= dt;
