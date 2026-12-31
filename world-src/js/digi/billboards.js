@@ -1,110 +1,179 @@
 import * as THREE from 'three';
 import { ASSETS } from '../assets.gen.js';
 
-// Camera-facing pixel-art billboards. Sprite PNGs were pre-processed (edge flood fill) so the
-// white background is transparent while white inside the Digimon (eyes etc.) stays white.
-export const tintable = []; // sprite materials dimmed at night
+// Camera-facing pixel-art billboards.
+// Sprites are lazy-loaded from ../sprites-png/<id>.png (transparent PNGs) with caching,
+// keeping world/index.html small and fast on mobile.
+export const tintable = [];
 const texCache = new Map();
 
 function nearest(tex) {
-  tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter;
-  tex.generateMipmaps = false; tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
+
 function placeholderCanvas(id) {
   const c = document.createElement('canvas'); c.width = c.height = 36;
   const g = c.getContext('2d');
-  g.fillStyle = '#222'; g.fillRect(9, 6, 18, 6); g.fillRect(6, 12, 24, 16); g.fillRect(9, 28, 6, 6); g.fillRect(21, 28, 6, 6);
+  let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
+  const body = ['#2b6cb0', '#c05621', '#2f855a', '#6b46c1', '#b7791f'][Math.abs(h) % 5];
+  g.fillStyle = body; g.fillRect(9, 6, 18, 6); g.fillRect(6, 12, 24, 16); g.fillRect(9, 28, 6, 6); g.fillRect(21, 28, 6, 6);
   g.fillStyle = '#fff'; g.fillRect(12, 15, 4, 4); g.fillRect(20, 15, 4, 4);
-  g.fillStyle = '#e8c040'; g.fillRect(14, 2, 8, 4);
+  g.fillStyle = '#f6e05e'; g.fillRect(14, 2, 8, 4);
   return c;
 }
+
 export function spriteURL(id) {
-  if (ASSETS.sprites[id]) return ASSETS.sprites[id];
-  return placeholderCanvas(id).toDataURL();
+  if (ASSETS.sprites && ASSETS.sprites[id]) return ASSETS.sprites[id];
+  if (typeof window !== 'undefined' && window.location && window.location.protocol !== 'file:') {
+    return '../sprites-png/' + encodeURIComponent(id) + '.png';
+  }
+  return '../sprites-png/' + encodeURIComponent(id) + '.png';
 }
-// returns [faceLeft, faceRight] textures (V-Pet sprites face left in the source art)
-export function digiTextures(id) {
+
+function makePairFromImage(img) {
+  const w = img.naturalWidth || img.width || 36;
+  const h = img.naturalHeight || img.height || 36;
+  const cL = document.createElement('canvas'); cL.width = w; cL.height = h;
+  cL.getContext('2d').drawImage(img, 0, 0, w, h);
+  const cR = document.createElement('canvas'); cR.width = w; cR.height = h;
+  const gr = cR.getContext('2d'); gr.translate(w, 0); gr.scale(-1, 1); gr.drawImage(img, 0, 0, w, h);
+  return [nearest(new THREE.CanvasTexture(cL)), nearest(new THREE.CanvasTexture(cR))];
+}
+
+function digiTextures(id) {
   if (texCache.has(id)) return texCache.get(id);
-  let base;
-  if (ASSETS.sprites[id]) { const img = new Image(); base = new THREE.Texture(img); img.onload = () => { base.needsUpdate = true; flip.needsUpdate = true; }; img.src = ASSETS.sprites[id]; }
-  else base = new THREE.CanvasTexture(placeholderCanvas(id));
-  nearest(base);
-  const flip = base.clone(); nearest(flip);
-  flip.wrapS = THREE.RepeatWrapping; flip.repeat.x = -1; flip.offset.x = 1;
-  if (!ASSETS.sprites[id]) flip.needsUpdate = true;
-  const pair = [base, flip];
-  texCache.set(id, pair);
-  return pair;
+  const ph = placeholderCanvas(id);
+  const tL = nearest(new THREE.CanvasTexture(ph));
+  const tR = nearest(new THREE.CanvasTexture(ph));
+  const entry = [tL, tR, []];
+  texCache.set(id, entry);
+
+  if (typeof Image !== 'undefined' && typeof document !== 'undefined') {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const [nL, nR] = makePairFromImage(img);
+        entry[0] = nL; entry[1] = nR;
+        for (const s of entry[2]) {
+          if (s.userData.speciesId === id) {
+            s.userData.tex = [nL, nR];
+            s.material.map = s.userData.facingRight ? nR : nL;
+            s.material.needsUpdate = true;
+          }
+        }
+      } catch {}
+    };
+    img.src = spriteURL(id);
+  }
+  return entry;
 }
+
 export function makeDigiSprite(id, height) {
-  const [l, r] = digiTextures(id);
-  const m = new THREE.SpriteMaterial({ map: l, transparent: true, alphaTest: 0.5, depthWrite: true });
-  tintable.push(m);
-  const s = new THREE.Sprite(m);
+  const entry = digiTextures(id);
+  const mat = new THREE.SpriteMaterial({ map: entry[0], transparent: true, alphaTest: 0.35 });
+  const s = new THREE.Sprite(mat);
   s.center.set(0.5, 0.02);
   s.scale.set(height, height, 1);
-  s.userData = { id, texL: l, texR: r, height };
+  s.userData.tex = [entry[0], entry[1]];
+  s.userData.speciesId = id;
+  s.userData.facingRight = false;
+  entry[2].push(s);
+  tintable.push(mat);
   return s;
 }
+
 export function setDigiSpecies(s, id, height) {
-  const [l, r] = digiTextures(id);
-  s.userData.id = id; s.userData.texL = l; s.userData.texR = r;
-  if (height) { s.userData.height = height; s.scale.set(height, height, 1); }
-  s.material.map = l; s.material.needsUpdate = true;
+  const entry = digiTextures(id);
+  s.userData.speciesId = id;
+  s.userData.tex = [entry[0], entry[1]];
+  s.material.map = s.userData.facingRight ? entry[1] : entry[0];
+  s.material.needsUpdate = true;
+  if (height) s.scale.set(height, height, 1);
+  if (!entry[2].includes(s)) entry[2].push(s);
 }
-export function faceSprite(s, right) {
-  const t = right ? s.userData.texR : s.userData.texL;
-  if (s.material.map !== t) { s.material.map = t; s.material.needsUpdate = true; }
+
+export function faceSprite(s, vx, vz, camera) {
+  if (vx * vx + vz * vz < 0.01 || !s.userData.tex) return;
+  const rx = camera.matrixWorld.elements[0], rz = camera.matrixWorld.elements[2];
+  const right = vx * rx + vz * rz > 0;
+  s.userData.facingRight = right;
+  const want = s.userData.tex[right ? 1 : 0];
+  if (s.material.map !== want) { s.material.map = want; s.material.needsUpdate = true; }
 }
-export function imageSprite(dataURL, height, alphaTest = 0.08) {
-  const img = new Image(); const tex = new THREE.Texture(img); tex.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest });
-  tintable.push(m);
-  const s = new THREE.Sprite(m); s.center.set(0.5, 0.01);
-  s.scale.set(height * 0.5, height, 1);
-  img.onload = () => { tex.needsUpdate = true; s.scale.set(height * img.width / img.height, height, 1); };
-  img.src = dataURL;
+
+export function imageSprite(url, height, opts = {}) {
+  const mat = new THREE.SpriteMaterial({ transparent: true, alphaTest: opts.alphaTest ?? 0.25 });
+  const s = new THREE.Sprite(mat);
+  s.center.set(0.5, opts.cy ?? 0.01);
+  s.scale.set(height * (opts.aspect || 0.7), height, 1);
+  if (typeof Image !== 'undefined') {
+    const img = new Image();
+    img.onload = () => {
+      const tex = new THREE.Texture(img);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.needsUpdate = true;
+      mat.map = tex; mat.needsUpdate = true;
+      s.scale.set(height * (img.width / Math.max(1, img.height)), height, 1);
+    };
+    img.src = url;
+  }
+  if (opts.tint !== false) tintable.push(mat);
   return s;
 }
+
 export function canvasSprite(draw, w, h, height, opts = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   draw(c.getContext('2d'), w, h);
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  if (opts.pixel) nearest(tex);
-  const m = new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: opts.alphaTest ?? 0.05, depthTest: opts.depthTest ?? true, fog: opts.fog ?? true });
-  if (opts.tint !== false) tintable.push(m);
-  const s = new THREE.Sprite(m); s.center.set(0.5, opts.cy ?? 0);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  if (opts.pixel) { tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; }
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: opts.alphaTest ?? 0.1, depthTest: opts.depthTest ?? true, fog: opts.fog ?? true });
+  if (opts.tint !== false) tintable.push(mat);
+  const s = new THREE.Sprite(mat);
+  s.center.set(0.5, opts.cy ?? 0.01);
   s.scale.set(height * w / h, height, 1);
   return s;
 }
-export function textSprite(text, height, opts = {}) {
-  const font = (opts.bold ? 'bold ' : '') + '36px system-ui, sans-serif';
-  const meas = document.createElement('canvas').getContext('2d'); meas.font = font;
-  const w = Math.ceil(meas.measureText(text).width + 28), h = 52;
-  return canvasSprite((g) => {
-    g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle';
-    if (opts.bg !== false) { g.fillStyle = opts.bg || 'rgba(15,18,26,0.7)'; roundRect(g, 0, 0, w, h, 14); g.fill(); }
-    g.fillStyle = opts.color || '#f3ecd8'; g.fillText(text, w / 2, h / 2 + 2);
-  }, w, h, height, { cy: 0.5, tint: false, depthTest: opts.depthTest ?? true, fog: false, alphaTest: 0.01 });
-}
+
 function roundRect(g, x, y, w, h, r) {
   g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
 }
-// Placeholder Royal Knight: a simple drawn armoured figure
+
+export function textSprite(text, height, opts = {}) {
+  const font = (opts.bold ? 'bold ' : '') + '34px system-ui, sans-serif';
+  const meas = document.createElement('canvas').getContext('2d'); meas.font = font;
+  const w = Math.min(920, Math.max(120, Math.ceil(meas.measureText(text).width + 32))), h = 52;
+  return canvasSprite((g) => {
+    g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (opts.bg !== false) { g.fillStyle = opts.bg || 'rgba(12,18,30,0.78)'; roundRect(g, 0, 0, w, h, 14); g.fill(); }
+    if (opts.border) { g.strokeStyle = opts.border; g.lineWidth = 3; roundRect(g, 2, 2, w - 4, h - 4, 12); g.stroke(); }
+    g.fillStyle = opts.color || '#f3ecd8'; g.fillText(text, w / 2, h / 2 + 2, w - 20);
+  }, w, h, height, { cy: 0.5, tint: false, depthTest: opts.depthTest ?? true, fog: false, alphaTest: 0.01 });
+}
+
+// Floating speech bubble for autonomous AI heart chatter
+export function bubbleSprite(text, height = 0.72) {
+  const clean = String(text || '').slice(0, 74) + (String(text || '').length > 74 ? '…' : '');
+  return textSprite('💬 ' + clean, height, {
+    bg: 'rgba(10, 22, 38, 0.88)',
+    border: '#38bdf8',
+    color: '#e0f2fe',
+    depthTest: false,
+  });
+}
+
+// Placeholder Royal Knight fallback (used only if sprite unavailable)
 export function knightSprite(colour, cape, height) {
-  return canvasSprite((g, w, h) => {
+  return canvasSprite((g) => {
     const P = (c, x, y, ww, hh) => { g.fillStyle = c; g.fillRect(x, y, ww, hh); };
-    P(cape, 14, 26, 36, 54);                 // cape
-    P('#9aa3ad', 20, 30, 24, 32);            // body armour
-    P(colour, 22, 34, 20, 12);               // chest emblem plate
-    P('#d9dee4', 12, 26, 12, 10); P('#d9dee4', 40, 26, 12, 10); // pauldrons
-    P('#7a838d', 22, 62, 8, 24); P('#7a838d', 34, 62, 8, 24);   // legs
-    P('#4a5058', 20, 84, 11, 6); P('#4a5058', 33, 84, 11, 6);   // boots
-    P('#d9dee4', 22, 8, 20, 20);             // helmet
-    P('#1d2228', 25, 16, 14, 4);             // visor
-    P(colour, 30, 2, 4, 8);                  // crest
-    P('#c9a227', 4, 34, 12, 26); P(colour, 7, 39, 6, 16);       // shield
-    P('#e8e8f0', 50, 14, 4, 46); P('#c9a227', 46, 54, 12, 4);   // lance / sword
+    P(cape, 14, 26, 36, 54); P('#9aa3ad', 20, 30, 24, 32); P(colour, 22, 34, 20, 12);
+    P('#d9dee4', 12, 26, 12, 10); P('#d9dee4', 40, 26, 12, 10);
+    P('#7a838d', 22, 62, 8, 24); P('#7a838d', 34, 62, 8, 24);
+    P('#d9dee4', 22, 8, 20, 20); P('#1d2228', 25, 16, 14, 4); P(colour, 30, 2, 4, 8);
   }, 64, 96, height, { pixel: true, cy: 0.01, alphaTest: 0.5 });
 }

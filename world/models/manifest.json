@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "notes": "Drop <species_id>.glb (e.g. agumon.glb, gallantmon.glb) into this folder and add it to 'models' below. If present, the 3D world loads the GLB instead of the pixel-art sprite billboard.",
+  "models": {}
+}

@@ -1,80 +1,78 @@
-// Node smoke test with a fake DOM (no WebGL): builds the world, starts a game, walks around, battles, talks.
+// Node smoke test for the upgraded Multi-Terminal Digital World (no browser/WebGL needed)
 import './fake-dom.js';
 import * as THREE from 'three';
-import { buildTerrain, getHeight } from '../js/terrain.js';
-import { buildWorld } from '../js/world.js';
-import { buildScatter, setScatterQuality } from '../js/scatter.js';
-import { buildDragons, updateDragons } from '../js/dragons.js';
-import { buildSky, sky } from '../js/sky.js';
+import rules from '../data/world-rules.json';
+import { buildNetworkTerminals, TERMINAL_META, getTerminalGround } from '../js/terminals.js';
 import { createInput } from '../js/input.js';
 import { createPlayer } from '../js/player.js';
 import { createGame } from '../js/digi/game.js';
+import { DigimonAI } from '../js/ai/heart.js';
 import { wilds } from '../js/digi/wild.js';
 import { CASTLE } from '../js/config.js';
 
-const log = (...a) => console.log(...a);
-const scene = new THREE.Scene();
-scene.add(buildTerrain()); buildWorld(scene); buildScatter(scene); setScatterQuality(false, true); buildDragons(scene);
-const fakeRenderer = { setClearColor() {}, domElement: document.createElement('canvas') };
-const skySys = buildSky(scene, fakeRenderer);
-const camera = new THREE.PerspectiveCamera(65, 1, 0.3, 3000);
-const input = createInput(document.createElement('canvas'));
-const player = createPlayer(scene, camera, input);
-player.place(-14, 18, 0);
-const toasts = [];
-const game = createGame({ scene, camera, player, input, sky, isMobile: true, toast: (m) => toasts.push(m) });
-log('wilds spawned:', wilds.length, 'peak:', wilds.filter(w => w.zone === 'peak').length, 'stages:', [...new Set(wilds.map(w => w.stage))].join(','));
-const $ = (id) => document.getElementById(id);
-$('eggV1').onclick();
-log('egg screen hidden:', $('eggScreen').style.display, '| hud name:', $('hudName').textContent);
+const log = (...a) => console.log('[SMOKE]', ...a);
+const speciesCount = Object.keys(rules.species).length;
+log('Loaded world-rules species:', speciesCount, 'starters:', rules.starters.length);
+if (speciesCount < 300) throw new Error('Expected 300+ species, got ' + speciesCount);
 
-let now = Date.now(); Date.now = () => now;
-function run(sec, fn) { for (let i = 0; i < sec * 20; i++) { now += 50; fn && fn(i); player.update(0.05); game.update(0.05); skySys.update(0.05, camera.position, []); updateDragons(0.05, i * 0.05); camera.updateMatrixWorld(); } }
-// walk forward 5 s
-input.keys.KeyW = true; run(5); input.keys.KeyW = false;
-log('player moved to', player.pos.x.toFixed(1), player.pos.z.toFixed(1), 'y', player.pos.y.toFixed(1));
-run(2);
-log('after 7s: clock', game.engine.getStatus().clock, 'stage', game.engine.getStatus().stageName, 'sky.time', sky.time.toFixed(3));
-// care buttons
-for (const a of ['feedMeat', 'feedVitamin', 'clean', 'praise', 'play', 'scold', 'lights', 'medicine']) document.querySelectorAll('[data-act]').find(b => b.dataset.act === a).click();
-log('care toasts:', toasts.slice(-8).join(' | '));
-// fast forward to Child by stage minutes
-const st = game.engine.getState(); st.species = 'agumon'; st.stageMinutes = 0; game.engine.load({ state: st });
-run(1.1);
-log('partner now', game.engine.getStatus().name);
-// battle: teleport next to a wild
-const w = wilds.find(x => x.state === 'wander');
-player.place(w.pos.x + 2, w.pos.z, 0); run(0.2);
-log('prompt:', $('prompt').textContent);
-input.onInteract();
-log('battle overlay:', $('battle').style.display, $('bFoeName').textContent);
-await new Promise(r => setTimeout(r, 1600));
-log('battle result:', $('bResult').innerHTML.replace(/<[^>]+>/g, ' '));
-$('bClose').onclick();
-// Yggdrasil
-player.place(CASTLE.x, CASTLE.z + 9, Math.PI); run(0.2);
-log('prompt at castle:', $('prompt').textContent);
-input.onInteract();
-log('dialog:', $('dialog').style.display, '|', $('dlgName').textContent, ':', $('dlgText').textContent);
-let guard = 0;
-while ($('dialog').style.display === 'flex' && guard++ < 10) { const b = $('dlgButtons').children[0]; log('  ->', $('dlgText').textContent.slice(0, 90), '[', $('dlgButtons').children.map(c => c.textContent).join(' / '), ']'); b.click(); }
-input.onInteract(); // second talk (may ask a question)
-guard = 0;
-while ($('dialog').style.display === 'flex' && guard++ < 10) { log('  ->', $('dlgText').textContent.slice(0, 90), '[', $('dlgButtons').children.map(c => c.textContent).join(' / '), ']'); $('dlgButtons').children[0].click(); }
-// knight
-player.place(-8.2, CASTLE.z + CASTLE.half + 7, 0); run(0.2);
-log('knight prompt:', $('prompt').textContent); input.onInteract(); log('knight says:', $('dlgText').textContent); $('dlgButtons').children[0].click();
-// status panel + spontaneous question
-document.querySelectorAll('[data-act]').find(b => b.dataset.act === 'status').click();
-log('status panel has evolutions:', /Possible evolutions/.test($('statusBody').innerHTML), 'chars', $('statusBody').innerHTML.length);
-$('statusClose').onclick();
-const s2 = game.engine.getState(); game.save();
-log('saved bytes:', (localStorage.getItem('digimon-world-save-v1') || '').length);
-// run 3 game-minutes of wild AI incl. fights
-player.place(0, 150, 0);
-run(60);
-log('wild states:', JSON.stringify(wilds.reduce((a, w) => (a[w.state] = (a[w.state] || 0) + 1, a), {})));
-log('spontaneous dialog opened?', $('dialog').style.display, $('dlgText').textContent.slice(0, 80));
-log('toasts total', toasts.length, 'last:', toasts.slice(-4).join(' | '));
-log('SMOKE OK');
+// 1. Test DigimonAI faithful port
+const gallant = new DigimonAI('Gallantmon', 'Holy Knight Digimon', { honor: 0.95, aggression: 0.25, loyalty: 0.9, curiosity: 0.4 });
+gallant.memory.push({ event: 'Saw Omnimon walking near the castle gate', situation: 'patrol' });
+const prompt = gallant.buildPrompt('A Tamer asked if you will protect the Digital World.');
+if (!prompt.includes('You are Gallantmon, a Holy Knight Digimon.') || !prompt.includes('Saw Omnimon')) {
+  throw new Error('DigimonAI.buildPrompt mismatch');
+}
+const reply = await gallant.speak('A Tamer asked if you will protect the Digital World.', async () => 'I swear by my lance to defend the Digital World.');
+if (gallant.memory.length !== 2 || !gallant.memory[1].event.startsWith('Spoke:')) throw new Error('DigimonAI.speak memory log failed');
+log('DigimonAI OK ->', reply);
+
+// 2. Test Scene, POV Player, 5 Terminals, Hosts, Wilds, Battle, Away Sim
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(68, 1.6, 0.25, 2000);
+const kingdomGroup = new THREE.Group();
+scene.add(kingdomGroup);
+const { terminals: netTerminals, makeGate } = buildNetworkTerminals(scene);
+const kingdomGate = makeGate('hub', 'Return to Kernel Nexus', -26, 0, 26, '#38bdf8');
+kingdomGroup.add(kingdomGate);
+
+const canvas = document.createElement('canvas');
+const input = createInput(canvas);
+const player = createPlayer(scene, camera, input);
+if (player.mode !== 'fp') throw new Error('Default POV should be first-person (fp)');
+player.toggleView();
+if (player.mode !== 'tp') throw new Error('toggleView to tp failed');
+player.toggleView();
+
+const toasts = [];
+const sky = { timeOfDay: 0.5 };
+const game = createGame({
+  scene, camera, player, input, sky, isMobile: false,
+  toast: (m) => toasts.push(m),
+  switchTerminal: (id) => {
+    player.setTerrainContext({ getGround: (x, z) => getTerminalGround(id, x, z), colliders: false, half: TERMINAL_META[id].half });
+  },
+  netTerminals, kingdomGroup, kingdomGate,
+});
+
+game.startWorldForTest();
+for (const tid of ['hub', 'kingdom', 'iliad', 'shambala', 'darkarea']) {
+  game.enterTerminal(tid, true);
+  game.update(0.1);
+  log(`Terminal ${tid}: wilds=${wilds.length}, playerPos=(${player.pos.x.toFixed(1)},${player.pos.z.toFixed(1)})`);
+  if (wilds.length < 5) throw new Error('Too few wilds in ' + tid);
+}
+
+// Simulate away world
+game.worldSim.state.lastVisitAt = Date.now() - 45 * 60000;
+const away = game.worldSim.simulateAway();
+log('Away sim events:', away?.events?.length, away?.events?.[0]);
+if (!away || away.events.length < 2) throw new Error('Away simulation failed');
+
+// Save check
+game.save();
+const savedLen = (localStorage.getItem('digimon-world-save-v1') || '').length;
+log('Saved bytes:', savedLen);
+if (savedLen < 200) throw new Error('Save payload too small');
+
+log('ALL SMOKE CHECKS PASSED!');
 process.exit(0);

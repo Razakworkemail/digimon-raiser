@@ -2,3 +2,5 @@ node_modules/
 .DS_Store
 *.log
 world-src/js/assets.gen.js
+world-src/node_modules/
+shots/

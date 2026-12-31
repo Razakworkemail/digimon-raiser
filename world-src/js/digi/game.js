@@ -1,413 +1,902 @@
 import * as THREE from 'three';
 import EngineLib from '../../../engine.js';
-import rules from '../../../rules.json';
+import rules from '../../data/world-rules.json';
 import { getGroundHeight } from '../terrain.js';
 import { CASTLE } from '../config.js';
 import { addCollider } from '../colliders.js';
 import { ASSETS } from '../assets.gen.js';
-import { makeDigiSprite, setDigiSpecies, faceSprite, imageSprite, knightSprite, textSprite, canvasSprite, spriteURL, tintable } from './billboards.js';
+import { TERMINAL_META, getTerminalGround } from '../terminals.js';
+import { makeDigiSprite, setDigiSpecies, faceSprite, imageSprite, textSprite, bubbleSprite, spriteURL, tintable } from './billboards.js';
+import { tryAttachGLB } from './glb-loader.js';
 import { initWilds, updateWilds, wilds, nearestWild, defeat, scare, STAGE_HEIGHT, inPeakZone } from './wild.js';
 import { yggdrasilLines, YGG_QUESTIONS, nextYggQuestion, KNIGHTS, knightLine, partnerQuestion } from './dialogue.js';
+import { LORE_ENTRIES, HOSTS } from './lore.js';
+import { DigimonAI, defaultTraitsFor, createSpeechEngine } from '../ai/heart.js';
+import { createWorldSim } from '../ai/world-sim.js';
+import { isFirebaseConfigured, signInWithGoogle, cloudSave, cloudLoad, getFirebaseUser } from './firebase-auth.js';
+import { SFX } from './sound.js';
 
-const SAVE_KEY = 'digimon-world-save-v1'; // separate from the 2D page
+const SAVE_KEY = 'digimon-world-save-v1';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
-export function createGame({ scene, camera, player, input, sky, isMobile, toast }) {
+function attrMultiplier(atkAttr, defAttr) {
+  const tri = rules.attributeTriangle || {};
+  const row = tri[atkAttr];
+  if (!row) return { mult: 1, label: 'Neutral' };
+  if (row.strong === defAttr) return { mult: 1.25, label: 'Advantage (+25%)' };
+  if (row.weak === defAttr) return { mult: 0.8, label: 'Disadvantage (-20%)' };
+  return { mult: 1, label: 'Neutral' };
+}
+
+export function createGame({ scene, camera, player, input, sky, isMobile, toast, switchTerminal, netTerminals, kingdomGroup, kingdomGate }) {
   const engine = EngineLib.createEngine(rules);
-  const mem = { answers: {}, quiet: false, metYgg: false, lastSpecies: null, nextYgg: 240, nextPartnerQ: 120, peakWarned: false };
-  let status = null, statusT = 0, uiOpen = null, started = false;
+  const speech = createSpeechEngine();
+  let worldSim = createWorldSim(rules);
 
-  // ---------- castle cast: Yggdrasil + Royal Knights ----------
-  const YGG = { x: CASTLE.x, z: CASTLE.z + 6 };
-  const ygg = imageSprite(ASSETS.yggdrasil, 3.4, 0.1);
-  ygg.position.set(YGG.x, getGroundHeight(YGG.x, YGG.z), YGG.z); scene.add(ygg);
-  addCollider(YGG.x, YGG.z, 0.9);
-  const yggLabel = textSprite('Yggdrasil', 0.55, { color: '#f2d27a' }); scene.add(yggLabel);
-  const glowRing = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.5, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf2d27a, transparent: true, opacity: 0.5, depthWrite: false }));
-  glowRing.position.set(YGG.x, ygg.position.y + 0.06, YGG.z); scene.add(glowRing);
-  const gateZ = CASTLE.z + CASTLE.half + 5;
-  const knightSpots = [{ x: -8.2, z: gateZ }, { x: 8.2, z: gateZ }, { x: 0, z: CASTLE.z + 18 }];
-  const knights = KNIGHTS.map((k, i) => {
-    const s = knightSprite(k.colour, k.cape, 3.1);
-    const sp = knightSpots[i]; s.position.set(sp.x, getGroundHeight(sp.x, sp.z), sp.z); scene.add(s);
-    addCollider(sp.x, sp.z, 0.8);
-    const lbl = textSprite('Royal Knight — ' + k.name, 0.42); lbl.position.set(sp.x, s.position.y + 3.6, sp.z); scene.add(lbl);
-    return { ...k, sprite: s, label: lbl, pos: s.position };
-  });
-
-  // ---------- partner ----------
-  let partner = null;
-  const pState = { pos: new THREE.Vector3(), faceRight: false, t: 0, flashT: 0, moodT: 0 };
-  const bubble = {};
-  const mkBubble = (txt, col) => { const b = textSprite(txt, 0.6, { bold: true, color: col || '#222', bg: 'rgba(255,255,255,0.9)' }); b.visible = false; scene.add(b); return b; };
-  bubble.call = mkBubble('!', '#c8322b'); bubble.zz = mkBubble('Zz', '#3a4a8a'); bubble.heart = mkBubble('♥', '#e0457b'); bubble.skull = mkBubble('☠', '#000'); bubble.sick = mkBubble('~', '#3a8a3a');
-  const partnerShadow = new THREE.Mesh(new THREE.CircleGeometry(0.5, 12).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.28, depthWrite: false }));
-  scene.add(partnerShadow);
-  const poops = [];
-  const poopGeo = new THREE.ConeGeometry(0.16, 0.26, 7), poopMat = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 1 });
-
-  function partnerHeight() { return status ? (STAGE_HEIGHT[status.stage] || 1.6) * 0.85 : 1.2; }
-  function ensurePartner() {
-    if (!engine.hasGame()) return;
-    const st = engine.getStatus();
-    if (!partner) {
-      partner = makeDigiSprite(st.species, (STAGE_HEIGHT[st.stage] || 1.6) * 0.85); scene.add(partner);
-      const f = new THREE.Vector3(); player.forward(f);
-      pState.pos.set(player.pos.x - f.x * 2 + 1, 0, player.pos.z - f.z * 2);
-    } else if (partner.userData.id !== st.species) setDigiSpecies(partner, st.species, (STAGE_HEIGHT[st.stage] || 1.6) * 0.85);
-  }
-
-  // ---------- save / load ----------
-  function save() {
-    if (!engine.hasGame()) return;
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, engine: engine.serialize(), world: { mem, player: { x: player.pos.x, z: player.pos.z, heading: player.heading } } })); } catch (e) {}
-  }
-  function load() {
-    try {
-      const raw = localStorage.getItem(SAVE_KEY); if (!raw) return false;
-      const d = JSON.parse(raw);
-      if (!engine.load(d.engine)) return false;
-      Object.assign(mem, d.world && d.world.mem || {});
-      if (d.world && d.world.player) player.place(d.world.player.x, d.world.player.z, d.world.player.heading);
-      return true;
-    } catch (e) { return false; }
-  }
-
-  // ---------- egg screen ----------
-  function showEggScreen(msg) {
-    const el = $('eggScreen'); el.style.display = 'flex';
-    $('eggMsg').textContent = msg || 'Yggdrasil entrusts you with a Digi-Egg. Choose one.';
-    $('eggV1img').src = spriteURL('botamon'); $('eggV2img').src = spriteURL('punimon');
-    $('continueBtn').style.display = (engine.hasGame() && engine.getStatus().alive) ? 'inline-block' : 'none';
-    uiOpen = 'egg'; input.enabled = false;
-  }
-  function hideEggScreen() { $('eggScreen').style.display = 'none'; uiOpen = null; input.enabled = true; }
-  function startEgg(id) {
-    engine.newGame(id, Date.now());
-    engine.setSpeed(rules.time.defaultSpeed);
-    mem.lastSpecies = id;
-    if (partner) { scene.remove(partner); partner = null; }
-    ensurePartner(); hideEggScreen(); started = true;
-    toast(rules.species[id].name + ' hatched! Yggdrasil is waiting at the castle.');
-    refresh(true); save();
-  }
-  $('eggV1').onclick = () => startEgg('botamon');
-  $('eggV2').onclick = () => startEgg('punimon');
-  $('continueBtn').onclick = () => { hideEggScreen(); started = true; ensurePartner(); refresh(true); };
-
-  // ---------- dialogue box ----------
-  let dlgQueue = [], dlgDone = null;
-  function openDialog({ who, portrait, lines, choices, onChoice, onClose }) {
-    uiOpen = 'dialog'; input.enabled = false;
-    dlgQueue = lines.slice(); dlgDone = onClose || null;
-    $('dlgName').textContent = who; $('dlgPortrait').src = portrait;
-    $('dlgPortrait').className = who === 'Yggdrasil' ? 'tall' : 'pix';
-    const showNext = () => {
-      const line = dlgQueue.shift();
-      $('dlgText').textContent = line;
-      const btns = $('dlgButtons'); btns.innerHTML = '';
-      if (dlgQueue.length) { const b = document.createElement('button'); b.textContent = 'Next ▸'; b.onclick = showNext; btns.appendChild(b); }
-      else if (choices) choices.forEach((c, i) => { const b = document.createElement('button'); b.textContent = c.t; b.onclick = () => onChoice(i); btns.appendChild(b); });
-      else { const b = document.createElement('button'); b.textContent = 'Close'; b.onclick = closeDialog; btns.appendChild(b); }
-    };
-    $('dialog').style.display = 'flex';
-    showNext();
-  }
-  function closeDialog() {
-    $('dialog').style.display = 'none'; uiOpen = null; input.enabled = true;
-    const d = dlgDone; dlgDone = null; if (d) d();
-  }
-  function replyThenClose(who, portrait, text) { openDialog({ who, portrait, lines: [text] }); }
-
-  // ---------- Yggdrasil ----------
-  function talkYgg() {
-    const st = engine.hasGame() ? engine.getStatus() : null;
-    const lines = yggdrasilLines(st, mem);
-    const q = st && st.alive && mem.metYgg ? nextYggQuestion(mem) : null;
-    mem.metYgg = true; if (st) mem.lastSpecies = st.species;
-    if (q && Math.random() < 0.5) lines.push(q.text);
-    else return openDialog({ who: 'Yggdrasil', portrait: ASSETS.yggdrasil, lines, onClose: save });
-    askYgg(q, lines);
-  }
-  function askYgg(q, lines) {
-    openDialog({ who: 'Yggdrasil', portrait: ASSETS.yggdrasil, lines: lines || [q.text], choices: q.answers, onChoice: (i) => {
-      const a = q.answers[i];
-      mem.answers[q.id] = i;
-      if (a.bond && engine.hasGame()) engine.act('adjustBond', { amount: a.bond, reason: 'answered Yggdrasil' });
-      save();
-      replyThenClose('Yggdrasil', ASSETS.yggdrasil, a.reply);
-    } });
-  }
-  function talkKnight(k) { replyThenClose('Royal Knight — ' + k.name, k.sprite.material.map.image.toDataURL(), knightLine(k, status)); }
-
-  // ---------- partner talk ----------
-  function partnerPortrait() { return spriteURL(status ? status.species : 'botamon'); }
-  function askPartner(q) {
-    openDialog({ who: status.name, portrait: partnerPortrait(), lines: [q.text], choices: q.answers, onChoice: (i) => {
-      const a = q.answers[i];
-      let extra = '';
-      if (a.action) { const r = engine.act(a.action); if (!r.ok) extra = ' (' + r.message + ')'; }
-      if (a.bond) engine.act('adjustBond', { amount: a.bond, reason: 'chatted with partner' });
-      refresh(true); save();
-      replyThenClose(status.name, partnerPortrait(), a.reply + extra);
-    } });
-  }
-
-  // ---------- battles ----------
-  function battle(w) {
-    const st = engine.getStatus();
-    if (!st.alive) return;
-    const r = engine.act('battle', { opponent: w.species, power: w.power });
-    if (!r.ok) { toast(r.message); return; }
-    uiOpen = 'battle'; input.enabled = false;
-    $('bMe').src = spriteURL(st.species); $('bFoe').src = spriteURL(w.species);
-    $('bMeName').textContent = st.name; $('bFoeName').textContent = 'Wild ' + rules.species[w.species].name + (w.zone === 'peak' ? ' ⚠' : '');
-    $('bResult').textContent = 'Fight!'; $('bResult').className = '';
-    $('battle').style.display = 'flex'; $('battle').classList.add('fighting');
-    $('bClose').style.display = 'none';
-    setTimeout(() => {
-      $('battle').classList.remove('fighting');
-      const s2 = engine.getStatus();
-      $('bResult').className = r.win ? 'win' : 'lose';
-      $('bResult').innerHTML = (r.win ? '🏆 You won!' : '💥 You lost...') + '<small>Power ' + r.myPower + ' vs ' + r.oppPower + ' · Win score ' + s2.winScore + ' · Battles ' + s2.battles + (s2.injured ? ' · Injured!' : '') + '</small>';
-      $('bClose').style.display = 'inline-block';
-      if (r.win) defeat(w); else scare(w, player.pos);
-      refresh(true); save();
-    }, 1500);
-  }
-  $('bClose').onclick = () => { $('battle').style.display = 'none'; uiOpen = null; input.enabled = true; };
-
-  // ---------- interaction ----------
-  function currentTarget() {
-    const p = player.pos;
-    if (Math.hypot(p.x - YGG.x, p.z - YGG.z) < 4.5) return { label: 'Talk to Yggdrasil', act: talkYgg };
-    for (const k of knights) if (Math.hypot(p.x - k.pos.x, p.z - k.pos.z) < 3.8) return { label: 'Talk to ' + k.name, act: () => talkKnight(k) };
-    const w = nearestWild(p, 5);
-    if (w) {
-      const nm = rules.species[w.species].name;
-      if (status && status.alive && (status.stage === 'baby1' || status.stage === 'baby2')) return { label: nm + ' (your partner is too young to battle)', act: () => toast('Your partner is too young to battle. It can fight from the Child stage.') };
-      return { label: 'Battle wild ' + nm + (w.zone === 'peak' ? ' ⚠ strong' : ''), act: () => battle(w) };
-    }
-    if (partner && status && status.alive && Math.hypot(p.x - pState.pos.x, p.z - pState.pos.z) < 3) return { label: 'Praise ' + status.name, act: () => doAction('praise') };
-    return null;
-  }
-  input.onInteract = () => {
-    if (uiOpen === 'dialog') { const b = $('dlgButtons').querySelector('button'); if (b && $('dlgButtons').children.length === 1) b.click(); return; }
-    if (uiOpen === 'battle') { if ($('bClose').style.display !== 'none') $('bClose').click(); return; }
-    if (uiOpen) return;
-    const t = currentTarget(); if (t) t.act();
+  const mem = {
+    tamerName: 'RG',
+    terminal: 'hub',
+    answers: {},
+    quiet: false,
+    metYgg: false,
+    metHosts: {},
+    lastSpecies: null,
+    dataLoad: 0,
+    pastLifeEcho: null,
+    hearts: {},
   };
 
-  // ---------- care actions (same as the 2D page) ----------
-  function doAction(name, payload) {
-    if (!engine.hasGame()) return;
-    const r = engine.act(name, payload);
-    toast(r.message);
-    if (r.ok && (name === 'praise' || name === 'play')) pState.moodT = 2;
-    refresh(true); save();
+  let partnerAI = null;
+  let hostAIs = {};
+  let knightAIs = {};
+  let loggedIn = false;
+  let currentTerminal = 'hub';
+  let activeBurst = null;
+
+  // --- Save / Load ---
+  function loadRawSave() {
+    try { return JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { return null; }
   }
-  document.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => {
-    const a = b.dataset.act;
-    if (a === 'trainMenu') { togglePop('trainPop'); return; }
-    if (a === 'status') { openStatus(); return; }
-    if (a === 'menu') { togglePop('menuPop'); return; }
-    closePops(); doAction(a);
-  }));
-  document.querySelectorAll('[data-train]').forEach((b) => b.addEventListener('click', () => { doAction('train', { stat: b.dataset.train }); }));
-  function togglePop(id) { const el = $(id); const on = el.style.display === 'block'; closePops(); if (!on) el.style.display = 'block'; }
-  function closePops() { for (const id of ['trainPop', 'menuPop']) $(id).style.display = 'none'; }
-  $('statusClose').onclick = () => { $('statusPanel').style.display = 'none'; uiOpen = null; input.enabled = true; };
-  function openStatus() {
-    if (!engine.hasGame()) return;
-    closePops(); uiOpen = 'status'; input.enabled = false;
+
+  function hydrateSave(raw) {
+    if (!raw || !raw.engine) return false;
+    try {
+      engine.load(raw.engine);
+      Object.assign(mem, raw.mem || {});
+      worldSim = createWorldSim(rules, raw.worldSim);
+      if (raw.speechCfg) Object.assign(speech.cfg, raw.speechCfg, { mode: raw.speechCfg.mode === 'webllm' ? 'procedural' : raw.speechCfg.mode });
+      return true;
+    } catch { return false; }
+  }
+
+  function save() {
+    if (partnerAI) mem.hearts.partner = partnerAI.serialize();
+    for (const [k, ai] of Object.entries(hostAIs)) mem.hearts['host_' + k] = ai.serialize();
+    for (const [k, ai] of Object.entries(knightAIs)) mem.hearts['knight_' + k] = ai.serialize();
+    for (const w of wilds) {
+      if (w.ai.memory.length > 0) mem.hearts[w.uid] = w.ai.serialize();
+    }
+    mem.terminal = currentTerminal;
+    const payload = { engine: engine.serialize(), mem, worldSim: worldSim.serialize(), speechCfg: speech.cfg };
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(payload)); } catch {}
+    if (getFirebaseUser()) cloudSave(payload);
+  }
+
+  const hasExistingSave = hydrateSave(loadRawSave());
+  if (!hasExistingSave) engine.newGame('botamon');
+
+  function ensurePartnerAI() {
     const st = engine.getStatus();
-    const rows = [['Digimon', st.name], ['Stage', st.stageName], ['Attribute', st.attribute], ['Age', st.ageDays + 'd ' + (st.ageHours % 24) + 'h'], ['Weight', st.weight + 'g'],
-      ['Care mistakes', st.careMistakes], ['Training', st.training], ['Overfeeds', st.overfeed], ['Sleep disturbances', st.sleepDisturbances], ['Bond', st.bond + '/100'],
-      ['Battles', st.battles + ' (as Child ' + st.battlesAsChild + ')'], ['Win score', st.winScore], ['HP', st.stats.hp], ['Attack', st.stats.attack], ['Defence', st.stats.defence], ['Speed', st.stats.speed], ['Brains', st.stats.brains],
-      ['Next evolution', st.hasNextEvolution ? '~' + st.evolveInHours + ' game h' : '—'], ['Clock', st.clock + (st.sleeping ? ' (asleep)' : '')]];
-    let html = '<div class="grid2">' + rows.map((r) => '<div><span>' + r[0] + '</span><b>' + esc(r[1]) + '</b></div>').join('') + '</div><h4>Possible evolutions</h4>';
-    const evos = engine.possibleEvolutions();
-    html += evos.length ? evos.map((e) => '<div class="evo' + (e.qualifies ? ' q' : '') + '"><img src="' + spriteURL(e.to) + '"><div><b>' + (e.qualifies ? '★ ' : '') + esc(e.name) + '</b>' + (e.fallback ? ' <i>fallback</i>' : '') + '<br>' +
-      e.requirements.concat(e.bonus).map((r) => '<span class="req ' + (r.met ? 'ok' : 'no') + '">' + (r.met ? '✓ ' : '✗ ') + esc(r.label) + '</span>').join(' ') + '</div></div>').join('') : '<p>No timed evolution from here.</p>';
-    html += '<h4>Log</h4><div class="log">' + st.log.slice().reverse().map((l) => '<div>' + Math.floor(l.t / 60) + 'h: ' + esc(l.msg) + '</div>').join('') + '</div>';
-    $('statusBody').innerHTML = html; $('statusPanel').style.display = 'flex';
-  }
-
-  // menu: speed, quiet, new egg
-  const speedSel = $('speedSel');
-  for (const s of rules.time.speeds) { const o = document.createElement('option'); o.value = s.value; o.textContent = s.label; speedSel.appendChild(o); }
-  speedSel.onchange = () => { if (engine.hasGame()) { engine.syncTime(Date.now()); engine.setSpeed(Number(speedSel.value)); save(); toast('Speed: ' + speedSel.selectedOptions[0].textContent); } };
-  $('quietBtn').onclick = () => { mem.quiet = !mem.quiet; $('quietBtn').textContent = mem.quiet ? '🔕 Quiet: ON' : '🔔 Quiet: OFF'; save(); toast(mem.quiet ? 'Quiet mode: no spontaneous questions.' : 'Questions are back on.'); };
-  $('newEggBtn').onclick = () => { closePops(); if (!engine.hasGame() || !engine.getStatus().alive || confirm('Start a new egg? Your current partner will be lost.')) showEggScreen(); };
-
-  // ---------- HUD ----------
-  const hearts = (n, m) => '♥'.repeat(n) + '♡'.repeat(Math.max(0, m - n));
-  function refresh(force) {
-    if (!engine.hasGame()) return;
-    status = engine.getStatus();
-    const st = status;
-    $('hudImg').src = spriteURL(st.species);
-    $('hudName').textContent = st.name; $('hudStage').textContent = st.stageName + ' · ' + st.clock + (st.sleeping ? ' 💤' : '');
-    $('hudHunger').textContent = hearts(st.hunger, st.maxHearts); $('hudStr').textContent = hearts(st.strength, st.maxHearts);
-    $('hudBond').style.width = st.bond + '%'; $('hudBondN').textContent = st.bond;
-    $('hudCM').textContent = st.careMistakes; $('hudWin').textContent = st.winScore + ' / ' + st.battles;
-    const danger = st.warnings.filter((w) => !w.soft);
-    const icons = [];
-    if (st.call) icons.push('❗ ' + ({ hunger: 'Hungry', strength: 'Weak', bedtime: 'Bedtime' })[st.call]);
-    if (st.poops) icons.push('💩×' + st.poops);
-    if (st.sick) icons.push('🤒 Sick'); if (st.injured) icons.push('🤕 Injured');
-    $('hudWarn').innerHTML = danger.length ? '<span class="skull">☠ ' + esc(danger[0].label) + ' · ~' + Math.ceil(danger[0].minutesLeft / 60) + ' game h left</span>' : esc(icons.join('  '));
-    $('hud').classList.toggle('danger', danger.length > 0);
-    if (speedSel.value !== String(st.speed)) speedSel.value = String(st.speed);
-    $('quietBtn').textContent = mem.quiet ? '🔕 Quiet: ON' : '🔔 Quiet: OFF';
-    ensurePartner();
-    handleEvents();
-  }
-  function handleEvents() {
-    for (const ev of engine.drainEvents()) {
-      if (ev.type === 'evolve') {
-        pState.flashT = 1.8;
-        const f = $('flash'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
-        toast('✨ ' + rules.species[ev.from].name + ' digivolved into ' + rules.species[ev.to].name + '! ✨');
-      } else if (ev.type === 'death') {
-        toast('☠ ' + rules.species[ev.species].name + ' has died (' + ev.cause + ').');
-        setTimeout(() => showEggScreen('Your partner returned to data (' + ev.cause + '). An egg was left behind.'), 2500);
-      } else if (ev.type === 'warning') toast('☠ Warning: ' + ev.cause + '! Save it before time runs out.');
-      else if (ev.type === 'call') toast('❗ ' + (status ? status.name : 'Your partner') + ' is calling: ' + ({ hunger: 'hungry', strength: 'needs strength', bedtime: 'bedtime' })[ev.call]);
-      else if (ev.type === 'careMistake') toast('Care mistake: ' + ev.why);
+    const spec = rules.species[st.species] || { name: st.name, stage: st.stage, attribute: 'Free', field: 'Nature Spirits' };
+    if (mem.hearts.partner) {
+      partnerAI = DigimonAI.fromJSON(mem.hearts.partner);
+      partnerAI.name = st.name;
+      partnerAI.species = `${spec.stage} ${spec.attribute} Digimon`;
+      partnerAI.stage = spec.stage;
+      partnerAI.attribute = spec.attribute;
+      partnerAI.field = spec.field;
+    } else {
+      partnerAI = new DigimonAI(st.name, `${spec.stage} ${spec.attribute} Digimon`, defaultTraitsFor(spec, st.species), {
+        id: 'partner', stage: spec.stage, attribute: spec.attribute, field: spec.field,
+      });
+      if (mem.pastLifeEcho) {
+        partnerAI.recordEvent('Carries a faint Digi-Egg memory echo of past life as ' + mem.pastLifeEcho, 'rebirth');
+      }
     }
+    worldSim.markDex(st.species, { evolved: true });
+  }
+  ensurePartnerAI();
+
+  // Initialize Host & Royal Knight AI Hearts
+  for (const h of Object.values(HOSTS)) {
+    hostAIs[h.id] = mem.hearts['host_' + h.id]
+      ? DigimonAI.fromJSON(mem.hearts['host_' + h.id])
+      : new DigimonAI(h.name, h.title, defaultTraitsFor({}, h.id), { id: h.id, stage: 'superUltimate', attribute: 'Vaccine', field: 'Virus Busters' });
+  }
+  hostAIs.yggdrasil = mem.hearts.host_yggdrasil
+    ? DigimonAI.fromJSON(mem.hearts.host_yggdrasil)
+    : new DigimonAI('Yggdrasil', 'Host Avatar of Royal Kingdom', defaultTraitsFor({}, 'yggdrasil'), { id: 'yggdrasil', stage: 'superUltimate', attribute: 'Vaccine', field: 'Virus Busters' });
+
+  // --- Partner 3D object ---
+  const partnerGroup = new THREE.Group();
+  let partnerSprite = makeDigiSprite(engine.getStatus().species, STAGE_HEIGHT[engine.getStatus().stage] || 1.2);
+  partnerGroup.add(partnerSprite);
+  let partnerBubble = null, partnerBubbleTimer = 0;
+  scene.add(partnerGroup);
+  const pPos = new THREE.Vector3(0, 0, 22);
+  let lastSpec = engine.getStatus().species;
+  tryAttachGLB(lastSpec, partnerGroup, partnerSprite, STAGE_HEIGHT[engine.getStatus().stage] || 1.2);
+
+  function setPartnerBubble(text, secs = 5.5) {
+    if (partnerBubble) { partnerGroup.remove(partnerBubble); partnerBubble = null; }
+    const b = bubbleSprite(text, 0.58);
+    b.position.y = (STAGE_HEIGHT[engine.getStatus().stage] || 1.4) + 0.9;
+    partnerGroup.add(b);
+    partnerBubble = b;
+    partnerBubbleTimer = secs;
   }
 
-  // wild fight notifications
-  let lastFightToast = -99;
-  function onWildEvent(type, d) {
-    if (type !== 'wildFight') return;
-    const near = Math.hypot(d.a.pos.x - player.pos.x, d.a.pos.z - player.pos.z) < 60;
-    if (near && performance.now() / 1000 - lastFightToast > 40) { lastFightToast = performance.now() / 1000; toast('Wild ' + rules.species[d.a.species].name + ' and ' + rules.species[d.b.species].name + ' are fighting nearby!'); }
-  }
-  initWilds(scene, rules, isMobile ? 18 : 30, isMobile ? 5 : 8, onWildEvent);
-  const dust = [];
-  for (let i = 0; i < 6; i++) { const d = textSprite('✶', 0.7, { bg: false, color: '#fff2c0', bold: true }); d.visible = false; scene.add(d); dust.push(d); }
-
-  // ---------- boot ----------
-  if (load()) {
-    const res = engine.syncTime(Date.now());
-    started = engine.getStatus().alive;
-    if (started) { ensurePartner(); refresh(true); if (res.caughtUpGameMinutes > 5) toast('Welcome back! ' + Math.round(res.caughtUpGameMinutes / 60) + ' game hours passed' + (res.skippedGameMinutes ? ' (catch-up capped)' : '') + '.'); }
-    else showEggScreen('Your partner returned to data while you were away. An egg was left behind.');
-  } else showEggScreen();
-  setInterval(save, 5000);
-  addEventListener('pagehide', save);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
-  addEventListener('keydown', (e) => { if (e.code === 'Escape') { if (uiOpen === 'dialog') closeDialog(); else if (uiOpen === 'status') $('statusClose').click(); closePops(); } });
-
-  // ---------- per-frame ----------
-  const camRight = new THREE.Vector3(), fwd = new THREE.Vector3(), want = new THREE.Vector3();
-  let syncT = 0, t = 0;
-  function update(dt) {
-    t += dt;
-    if (started && engine.hasGame()) {
-      syncT += dt;
-      if (syncT >= 1) { syncT = 0; engine.syncTime(Date.now()); refresh(); }
-      // sky follows the engine clock (game time), so night = bedtime
-      const [hh, mm] = status.clock.split(':').map(Number);
-      sky.time = ((hh * 60 + mm) / 1440 + syncT / 1440 * (status.speed / 60)) % 1;
+  // --- 3D Evolution Data-Burst Cutscene ---
+  function triggerEvoBurst(x, y, z, colorHex = 0x38bdf8) {
+    const count = 90;
+    const geo = new THREE.BufferGeometry();
+    const pos = new Float32Array(count * 3);
+    const vel = [];
+    for (let i = 0; i < count; i++) {
+      pos[i * 3] = x; pos[i * 3 + 1] = y + 1.0; pos[i * 3 + 2] = z;
+      const a = Math.random() * Math.PI * 2, up = 2 + Math.random() * 5, rad = 2 + Math.random() * 5;
+      vel.push(Math.cos(a) * rad, up, Math.sin(a) * rad);
     }
-    // night dimming of unlit sprites
-    const dim = 1 - sky.night * 0.6;
-    for (const m of tintable) m.color.setScalar(dim);
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const mat = new THREE.PointsMaterial({ color: colorHex, size: 0.55, transparent: true, opacity: 1 });
+    const pts = new THREE.Points(geo, mat);
+    scene.add(pts);
+    activeBurst = { pts, vel, t: 0, dur: 2.2 };
+    SFX.evolve();
+  }
 
-    updateWilds(dt, t, camera, player.pos);
-    // dust stars over scuffles
-    let di = 0;
-    for (const w of wilds) if (w.state === 'fight' && di < dust.length) { const d = dust[di++]; d.visible = true; d.position.set(w.pos.x + Math.sin(t * 13 + di) * 0.9, w.pos.y + w.h * 0.7 + Math.cos(t * 11 + di) * 0.5, w.pos.z); }
-    for (; di < dust.length; di++) dust[di].visible = false;
+  // --- Yggdrasil & Royal Knights inside Royal Kingdom ---
+  const yggPos = new THREE.Vector3(CASTLE.x, getGroundHeight(CASTLE.x, CASTLE.z + 2), CASTLE.z + 2);
+  const ygg = imageSprite(ASSETS.yggdrasil, 4.6, { aspect: 0.72, alphaTest: 0.15 });
+  ygg.position.set(yggPos.x, yggPos.y + 0.1, yggPos.z);
+  kingdomGroup.add(ygg);
+  const yggLbl = textSprite('Yggdrasil — Host of Royal Kingdom', 0.65, { bold: true, color: '#fef08a', bg: 'rgba(15,18,26,0.82)' });
+  yggLbl.position.set(yggPos.x, yggPos.y + 5.1, yggPos.z);
+  kingdomGroup.add(yggLbl);
+  addCollider(yggPos.x, yggPos.z, 1.3);
 
-    // Yggdrasil idle sway + label
-    ygg.position.y = getGroundHeight(YGG.x, YGG.z) + Math.sin(t * 1.2) * 0.04;
-    yggLabel.position.set(YGG.x, ygg.position.y + 3.9, YGG.z);
-    glowRing.material.opacity = 0.3 + Math.sin(t * 2) * 0.15;
-    const near = (o) => Math.hypot(o.x - player.pos.x, o.z - player.pos.z);
-    yggLabel.visible = near(YGG) < 45;
-    for (const k of knights) k.label.visible = near(k.pos) < 30;
+  const knightSpecs = [
+    { id: 'gallantmon', name: 'Gallantmon', x: -8.2, z: CASTLE.z + CASTLE.half + 5 },
+    { id: 'alphamon',   name: 'Alphamon',   x:  8.2, z: CASTLE.z + CASTLE.half + 5 },
+    { id: 'magnamon',   name: 'Magnamon',   x:  0.0, z: CASTLE.z + 17 },
+  ];
+  const knightObjs = knightSpecs.map((k, idx) => {
+    const gy = getGroundHeight(k.x, k.z);
+    const grp = new THREE.Group();
+    const spr = makeDigiSprite(k.id, 3.6);
+    grp.add(spr);
+    const lb = textSprite('⚔ ' + k.name + ' (Royal Knight)', 0.56, { bold: true, color: '#fde68a', bg: 'rgba(12,16,28,0.82)' });
+    lb.position.y = 4.15;
+    grp.add(lb);
+    grp.position.set(k.x, gy, k.z);
+    kingdomGroup.add(grp);
+    tryAttachGLB(k.id, grp, spr, 3.6);
+    addCollider(k.x, k.z, 1.1);
+    knightAIs[k.id] = mem.hearts['knight_' + k.id]
+      ? DigimonAI.fromJSON(mem.hearts['knight_' + k.id])
+      : new DigimonAI(k.name, 'Holy Knight Digimon (Royal Knight)', defaultTraitsFor({}, k.id), { id: k.id, stage: 'ultimate', attribute: 'Vaccine', field: 'Virus Busters' });
+    return { ...k, pos: new THREE.Vector3(k.x, gy, k.z), group: grp, ai: knightAIs[k.id], fallbackIdx: idx };
+  });
 
-    // partner follow
-    const st = status;
-    if (partner && st && st.alive) {
-      partner.visible = partnerShadow.visible = true;
-      pState.t += dt;
-      let moving = false;
-      const h = partnerHeight();
-      if (!st.sleeping) {
-        player.forward(fwd); camRight.set(-fwd.z, 0, fwd.x);
-        want.set(player.pos.x - fwd.x * 2.2 + camRight.x * 1.4, 0, player.pos.z - fwd.z * 2.2 + camRight.z * 1.4);
-        const dx = want.x - pState.pos.x, dz = want.z - pState.pos.z, d = Math.hypot(dx, dz);
-        if (d > 60) pState.pos.copy(want);
-        else if (d > 0.35) {
-          const sp = Math.min(13, 2 + d * 2.2);
-          pState.pos.x += dx / d * Math.min(d, sp * dt); pState.pos.z += dz / d * Math.min(d, sp * dt); moving = true;
-          const cr = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
-          pState.faceRight = (dx * cr.x + dz * cr.z) > 0;
+  // --- Terminal Switching ---
+  function enterTerminal(termId, quietWarp = false) {
+    const id = TERMINAL_META[termId] ? termId : 'hub';
+    currentTerminal = id;
+    mem.terminal = id;
+    switchTerminal(id);
+    const meta = TERMINAL_META[id];
+    player.place(meta.spawn.x, meta.spawn.z, meta.spawn.yaw);
+    const py = getTerminalGround(id, meta.spawn.x + 2.2, meta.spawn.z - 1.2);
+    pPos.set(meta.spawn.x + 2.2, py, meta.spawn.z - 1.2);
+    partnerGroup.position.copy(pPos);
+
+    initWilds(scene, rules, id, isMobile, speech, (ev, info) => {
+      if (ev === 'wildEvolve') {
+        const msg = `⚡ Wild Evolution: ${info.oldName} evolved into ${info.newName}!`;
+        worldSim.logChronicle('evolution', msg);
+        if (Math.hypot(info.x - player.pos.x, info.z - player.pos.z) < 55) toast(msg);
+      }
+    }, mem.hearts);
+
+    const decree = worldSim.evaluateHostBalance(wilds);
+    if (decree) toast('📡 ' + decree.title);
+
+    const badge = $('termBadge');
+    if (badge) badge.textContent = `⟐ ${meta.name} — ${meta.subtitle}`;
+    const sel = $('termSelect');
+    if (sel && sel.value !== id) sel.value = id;
+
+    try {
+      const u = new URL(location.href);
+      u.searchParams.set('t', id);
+      history.replaceState(null, '', u.toString());
+    } catch {}
+    if (!quietWarp) { SFX.warp(); toast('Warped to ' + meta.name); }
+    save();
+  }
+
+  // --- Dialogue Modal with Live AI Heart Chat ---
+  let dlgOpen = false, currentTalkAI = null;
+  function closeDialog() {
+    dlgOpen = false; currentTalkAI = null;
+    $('dialog').style.display = 'none';
+    input.enabled = loggedIn;
+  }
+
+  function openDialog({ name, portrait, text, buttons = [], ai = null, onChat = null }) {
+    dlgOpen = true; currentTalkAI = ai;
+    if (document.pointerLockElement && document.exitPointerLock) { try { document.exitPointerLock(); } catch {} }
+    input.enabled = false;
+    $('dlgName').textContent = name;
+    $('dlgPortrait').src = portrait || spriteURL(engine.getStatus().species);
+    $('dlgText').textContent = text;
+    const btns = $('dlgButtons'); btns.innerHTML = '';
+    for (const b of buttons) {
+      const el = document.createElement('button');
+      el.textContent = b.t;
+      el.onclick = () => { SFX.beep(); b.fn(); };
+      btns.appendChild(el);
+    }
+    const chatRow = $('dlgChatRow');
+    if (chatRow) {
+      chatRow.style.display = ai ? 'flex' : 'none';
+      const inp = $('dlgChatInput'), sendBtn = $('dlgChatSend');
+      if (inp) inp.value = '';
+      if (sendBtn && ai) {
+        const doSend = async () => {
+          const msg = (inp.value || '').trim();
+          if (!msg) return;
+          inp.value = '';
+          $('dlgText').textContent = '…thinking (Digicore humming)…';
+          ai.nudgeFeelings({ loneliness: -0.15, curiosity: 0.1, joy: 0.08 });
+          const voiceNote = ai === partnerAI ? ` (Your bond voice is ${worldSim.partnerVoiceStyle(ai)}.)` : '';
+          const gossip = Math.random() < 0.35 ? worldSim.randomGossipLine(ai.name) : null;
+          const sit = `Tamer ${mem.tamerName} said: "${msg}".${voiceNote}${gossip ? ' You heard gossip: ' + gossip : ''}`;
+          const reply = await ai.speak(sit, (p, a, s) => speech.generate(p, a, s, { priority: true }));
+          SFX.chat();
+          $('dlgText').textContent = reply;
+          if (onChat) onChat(msg, reply);
+          save();
+        };
+        sendBtn.onclick = doSend;
+        inp.onkeydown = (e) => { if (e.key === 'Enter') doSend(); };
+      }
+    }
+    $('dialog').style.display = 'flex';
+  }
+
+  function talkToHost(hostId) {
+    const h = HOSTS[hostId];
+    const ai = hostAIs[hostId];
+    const gossip = worldSim.randomGossipLine(h.name);
+    const intro = !mem.metHosts[hostId] ? h.greeting : (gossip ? `${h.greeting} Word reached my server: ${gossip}.` : h.greeting);
+    mem.metHosts[hostId] = true;
+    ai.recordEvent(`Tamer ${mem.tamerName} visited ${TERMINAL_META[currentTerminal].name}`, 'host visit', { joy: 0.1 });
+    const buttons = [];
+    const q = (h.questions || []).find((qq) => !mem.answers[qq.id]);
+    if (q) {
+      buttons.push({
+        t: 'Answer Host Question',
+        fn: () => openDialog({
+          name: h.name, portrait: ASSETS.yggdrasil, text: q.q, ai,
+          buttons: q.opts.map((o) => ({
+            t: o.t,
+            fn: () => {
+              mem.answers[q.id] = o.t;
+              const mult = worldSim.getDecree().bondBonus || 1;
+              engine.adjustBond(Math.round(o.bond * mult));
+              worldSim.state.reputation.wisdom += 2;
+              worldSim.addGossip(h.name, `you answered wisely at ${TERMINAL_META[currentTerminal].name}`, currentTerminal);
+              openDialog({ name: h.name, portrait: ASSETS.yggdrasil, text: o.reply, ai, buttons: [{ t: 'Thank you', fn: closeDialog }] });
+              save();
+            },
+          })),
+        }),
+      });
+    }
+    buttons.push({ t: 'View Host Decree', fn: () => { const d = worldSim.getDecree(); $('dlgText').textContent = `${d.title} — ${d.effect} (Server Balance: VAC ${worldSim.state.balance.Vaccine}% / VIR ${worldSim.state.balance.Virus}% / DAT ${worldSim.state.balance.Data}%)`; } });
+    buttons.push({ t: 'Leave', fn: closeDialog });
+    openDialog({ name: h.name, portrait: ASSETS.yggdrasil, text: intro, ai, buttons });
+    save();
+  }
+
+  function talkToYggdrasil() {
+    const st = engine.getStatus();
+    const lines = yggdrasilLines(st, mem);
+    mem.metYgg = true;
+    const q = nextYggQuestion(mem);
+    const buttons = [];
+    if (q) {
+      buttons.push({
+        t: 'Hear her question',
+        fn: () => openDialog({
+          name: 'Yggdrasil', portrait: ASSETS.yggdrasil, text: q.q, ai: hostAIs.yggdrasil,
+          buttons: q.opts.map((o) => ({
+            t: o.t,
+            fn: () => {
+              mem.answers[q.id] = o.t;
+              engine.adjustBond(o.bond || 5);
+              worldSim.state.reputation.kindness += 2;
+              openDialog({ name: 'Yggdrasil', portrait: ASSETS.yggdrasil, text: o.reply, ai: hostAIs.yggdrasil, buttons: [{ t: 'Understood', fn: closeDialog }] });
+              save();
+            },
+          })),
+        }),
+      });
+    }
+    buttons.push({ t: 'Leave', fn: closeDialog });
+    openDialog({ name: 'Yggdrasil', portrait: ASSETS.yggdrasil, text: lines.join(' '), ai: hostAIs.yggdrasil, buttons });
+    save();
+  }
+
+  // --- Battle with Vaccine/Virus/Data Triangle + Data Absorption ---
+  function startBattle(w) {
+    const st = engine.getStatus();
+    if (!st.alive) { toast('Visit Primary Village (Dark Area terminal) to hatch a reborn Digi-Egg!'); return; }
+    if (document.pointerLockElement && document.exitPointerLock) { try { document.exitPointerLock(); } catch {} }
+    input.enabled = false;
+    worldSim.markDex(w.species);
+
+    const mySpec = rules.species[st.species] || { attribute: 'Free', power: 20 };
+    const foeSpec = w.spec;
+    const tri = attrMultiplier(mySpec.attribute, foeSpec.attribute);
+    const meta = TERMINAL_META[currentTerminal];
+    const peakMult = w.peak ? 1.5 : 1.0;
+    const decree = worldSim.getDecree();
+    const vacDecreeBonus = (decree.id === 'virus_surge' && mySpec.attribute === 'Vaccine') ? 1.1 : 1.0;
+
+    const myPow = Math.round(((mySpec.power || 20) + (st.training || 0) * 3.5 + (st.bond || 0) * 0.35 + (mem.dataLoad || 0) * 0.25) * tri.mult * vacDecreeBonus);
+    const foePow = Math.round((foeSpec.power || 20) * meta.danger * peakMult);
+    const winProb = Math.max(0.05, Math.min(0.97, myPow / (myPow + foePow)));
+
+    $('bTitle').textContent = `${st.name} [${mySpec.attribute}] vs Wild ${foeSpec.name} [${foeSpec.attribute}]`;
+    $('bMyImg').src = spriteURL(st.species);
+    $('bFoeImg').src = spriteURL(w.species);
+    $('bStats').innerHTML = `<div>Your Power: <b>${myPow}</b> (${tri.label})</div><div>Foe Power: <b>${foePow}</b> (${meta.name}${w.peak ? ' — Dragon Peaks!' : ''})</div><div>Estimated Win Chance: <b>${Math.round(winProb * 100)}%</b></div>`;
+    $('bResult').innerHTML = 'Digicores colliding…';
+    $('bClose').style.display = 'none';
+    $('battle').style.display = 'flex';
+    SFX.hit();
+
+    setTimeout(() => {
+      const won = Math.random() < winProb;
+      engine.act('battle', { won });
+      if (won) {
+        SFX.win();
+        const dataGain = Math.round((12 + (foeSpec.power || 20) * 0.2) * meta.dataMult * (decree.dataBonus || 1));
+        mem.dataLoad = (mem.dataLoad || 0) + dataGain;
+        worldSim.markDex(w.species, { data: dataGain });
+        worldSim.state.reputation.valor += 1;
+        worldSim.addGossip(foeSpec.name, `you fought bravely against ${foeSpec.name} in ${meta.name}`, currentTerminal);
+        worldSim.logChronicle('battle', `${mem.tamerName}'s ${st.name} defeated wild ${foeSpec.name} in ${meta.name} and loaded +${dataGain}% data.`);
+        partnerAI.recordEvent(`Defeated wild ${foeSpec.name} and absorbed +${dataGain}% data`, 'battle won', { joy: 0.18, fear: -0.1 });
+        defeat(w);
+        $('bResult').innerHTML = `<b style="color:#38bdf8">VICTORY!</b> Absorbed <b>+${dataGain}% Data</b> from scattered ${esc(foeSpec.name)} packets! (Total Data Load: ${mem.dataLoad}%)`;
+      } else {
+        SFX.lose();
+        partnerAI.recordEvent(`Lost a tough battle to wild ${foeSpec.name} in ${meta.name}`, 'battle lost', { fear: 0.16, joy: -0.12 });
+        scare(w, player.pos.x, player.pos.z);
+        $('bResult').innerHTML = `<b style="color:#fb923c">DEFEAT.</b> ${esc(st.name)}'s waveform was scrambled — rest, feed, and train before a rematch.`;
+      }
+      $('bClose').style.display = 'inline-block';
+      refreshHUD();
+      save();
+    }, 1100);
+  }
+  $('bClose').onclick = () => { $('battle').style.display = 'none'; input.enabled = loggedIn; };
+
+  // --- Primary Village Digi-Egg Rebirth ---
+  function openRebirthModal() {
+    const st = engine.getStatus();
+    const starters = rules.starters || [{ id: 'botamon', label: 'Botamon Egg' }];
+    const body = `
+      <p>At <b>Primary Village (Village of Beginnings)</b>, scattered Digicore data reconfigures into a new Digi-Egg.</p>
+      <p>Current partner: <b>${esc(st.name)}</b> (${st.alive ? 'Alive' : 'Data Scattered — ready for rebirth'}).</p>
+      <div class="egg-grid">${starters.map((s) => `<button class="egg-btn" data-rebirth="${s.id}"><img src="${spriteURL(s.id)}"><span>${esc(s.label)}</span></button>`).join('')}</div>
+    `;
+    openModal('🥚 Primary Village — Digi-Egg Rebirth', body, (el) => {
+      el.querySelectorAll('[data-rebirth]').forEach((b) => {
+        b.onclick = () => {
+          mem.pastLifeEcho = st.name;
+          engine.newGame(b.dataset.rebirth);
+          mem.hearts.partner = null;
+          ensurePartnerAI();
+          const ns = engine.getStatus();
+          setDigiSpecies(partnerSprite, ns.species, STAGE_HEIGHT[ns.stage] || 1.1);
+          triggerEvoBurst(pPos.x, pPos.y, pPos.z, 0x2dd4bf);
+          worldSim.logChronicle('rebirth', `${mem.tamerName}'s partner was reborn at Primary Village as ${ns.name} (carrying memory echo of ${st.name}).`);
+          closeModal();
+          toast('🥚 Reborn as ' + ns.name + '!');
+          refreshHUD(); save();
+        };
+      });
+    });
+  }
+
+  // --- Reusable Modal (Lore Archive + Chronicle, World Dex, AI Hearts Settings, Status + DNA) ---
+  function closeModal() {
+    $('modalOverlay').style.display = 'none';
+    input.enabled = loggedIn;
+  }
+  function openModal(title, html, onMount) {
+    if (document.pointerLockElement && document.exitPointerLock) { try { document.exitPointerLock(); } catch {} }
+    input.enabled = false;
+    $('modalTitle').textContent = title;
+    $('modalBody').innerHTML = html;
+    $('modalOverlay').style.display = 'flex';
+    if (onMount) onMount($('modalBody'));
+  }
+  if ($('modalClose')) $('modalClose').onclick = closeModal;
+
+  function openArchiveModal() {
+    const d = worldSim.getDecree();
+    const loreHtml = LORE_ENTRIES.map((e) => `<div class="card"><h4>${esc(e.title)}</h4><p>${esc(e.body)}</p><small>Source: ${esc(e.source)}</small></div>`).join('');
+    const chronHtml = [...worldSim.state.chronicle].reverse().slice(0, 25).map((c) => `<div class="chron-row"><span class="tag">${esc(c.kind)}</span> ${esc(c.text)}</div>`).join('');
+    const html = `
+      <div class="card" style="border-color:#38bdf8">
+        <b>Active Host Decree:</b> ${esc(d.title)} — ${esc(d.effect)}<br>
+        <small>Server Attribute Balance: Vaccine ${worldSim.state.balance.Vaccine}% · Virus ${worldSim.state.balance.Virus}% · Data ${worldSim.state.balance.Data}% | Tamer Rep: Kindness ${worldSim.state.reputation.kindness} · Valor ${worldSim.state.reputation.valor} · Wisdom ${worldSim.state.reputation.wisdom}</small>
+      </div>
+      <h3>📰 Digital World Chronicle (Live Sim Feed)</h3>
+      <div class="chron-list">${chronHtml}</div>
+      <h3 style="margin-top:14px">📘 What Makes a Digimon? (Verified Lore)</h3>
+      ${loreHtml}
+    `;
+    openModal('📘 Kernel Nexus Archive & Chronicle', html);
+  }
+
+  function openAISettingsModal() {
+    const hasGpu = speech.hasWebGPU();
+    const html = `
+      <p>Every Digimon runs a <b>DigimonAI Heart</b> (traits, feelings, 100-event memory, relationships). Choose how they speak:</p>
+      <div class="card">
+        <label><input type="radio" name="aiMode" value="procedural" ${speech.cfg.mode === 'procedural' ? 'checked' : ''}> <b>Procedural Heart Speech</b> (Instant, works on phones & desktop, 0 MB download)</label>
+      </div>
+      <div class="card">
+        <label><input type="radio" name="aiMode" value="webllm" ${speech.cfg.mode === 'webllm' ? 'checked' : ''} ${hasGpu ? '' : 'disabled'}> <b>In-Browser WebLLM (WebGPU)</b> ${hasGpu ? '— WebGPU detected!' : '— WebGPU not available on this browser'}</label>
+        <div style="margin-top:6px">
+          <select id="webllmModelSel">
+            <option value="Qwen2.5-0.5B-Instruct-q4f16_1-MLC" ${speech.cfg.webllmModel.includes('Qwen') ? 'selected' : ''}>Qwen2.5-0.5B-Instruct (~400–600 MB)</option>
+            <option value="Llama-3.2-1B-Instruct-q4f16_1-MLC" ${speech.cfg.webllmModel.includes('Llama') ? 'selected' : ''}>Llama-3.2-1B-Instruct (~800 MB–1 GB)</option>
+          </select>
+          <button id="wakeWebLLM" ${hasGpu ? '' : 'disabled'}>⚡ Wake AI Hearts (Download Model)</button>
+          <div id="webllmStatus" style="font-size:12px;margin-top:4px;color:#93c5fd">${speech.isWebLLMReady() ? 'Loaded & ready!' : 'Opt-in only.'}</div>
+        </div>
+      </div>
+      <div class="card">
+        <label><input type="radio" name="aiMode" value="ollama" ${speech.cfg.mode === 'ollama' ? 'checked' : ''}> <b>Local Ollama</b> (for laptop/desktop)</label>
+        <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
+          <input id="ollamaUrl" value="${esc(speech.cfg.ollamaUrl)}" placeholder="http://localhost:11434" style="flex:1">
+          <input id="ollamaModel" value="${esc(speech.cfg.ollamaModel)}" placeholder="llama3.2" style="width:120px">
+          <button id="testOllamaBtn">Test</button>
+        </div>
+        <small>Note: Start Ollama with <code>OLLAMA_ORIGINS=* ollama serve</code> so GitHub Pages can connect (CORS).</small>
+        <div id="ollamaStatus" style="font-size:12px;margin-top:4px;color:#93c5fd"></div>
+      </div>
+      <div style="margin-top:10px;display:flex;gap:8px;justify-content:flex-end">
+        <button id="saveAISettings">Save AI Settings</button>
+      </div>
+    `;
+    openModal('🧠 AI Hearts & Speech Backends', html, (el) => {
+      el.querySelector('#wakeWebLLM').onclick = async () => {
+        speech.cfg.webllmModel = el.querySelector('#webllmModelSel').value;
+        el.querySelector('#webllmStatus').textContent = 'Downloading & initializing WebLLM…';
+        try {
+          await speech.initWebLLM((msg) => { el.querySelector('#webllmStatus').textContent = msg; });
+          el.querySelector('#webllmStatus').textContent = '✅ WebLLM ready! Digimon hearts are awake.';
+          el.querySelector('input[value="webllm"]').checked = true;
+          save();
+        } catch (e) {
+          el.querySelector('#webllmStatus').textContent = 'Failed: ' + (e.message || e);
         }
-      }
-      pState.pos.y = getGroundHeight(pState.pos.x, pState.pos.z);
-      faceSprite(partner, pState.faceRight);
-      const bob = moving ? Math.abs(Math.sin(pState.t * 10)) * 0.2 : (st.sleeping ? 0 : Math.sin(pState.t * 2.5) * 0.04);
-      partner.position.set(pState.pos.x, pState.pos.y + bob, pState.pos.z);
-      partnerShadow.position.set(pState.pos.x, pState.pos.y + 0.05, pState.pos.z); partnerShadow.scale.setScalar(h * 0.55);
-      // evolution flash: pulse scale + white flicker
-      if (pState.flashT > 0) {
-        pState.flashT -= dt;
-        const k = 1 + Math.sin(pState.flashT * 30) * 0.25;
-        partner.scale.set(h * k, h * k, 1);
-        partner.material.color.setScalar(Math.sin(pState.flashT * 40) > 0 ? 4 : dim);
-        if (pState.flashT <= 0) partner.scale.set(h, h, 1);
-      } else partner.scale.set(h, h, 1);
-      // bubbles
-      const danger = st.warnings.some((w) => !w.soft);
-      pState.moodT -= dt;
-      const show = danger ? 'skull' : st.call ? 'call' : st.sleeping ? 'zz' : pState.moodT > 0 ? 'heart' : st.sick ? 'sick' : null;
-      for (const k in bubble) bubble[k].visible = false;
-      if (show && (show !== 'call' && show !== 'skull' || Math.sin(t * 8) > -0.3)) {
-        const b = bubble[show]; b.visible = true; b.position.set(pState.pos.x, pState.pos.y + h + 0.5 + Math.sin(t * 3) * 0.08, pState.pos.z);
-      }
-      // poop piles near the partner
-      while (poops.length < Math.min(st.poops, 6)) { const m = new THREE.Mesh(poopGeo, poopMat); const a = Math.random() * 6.28; m.position.set(pState.pos.x + Math.cos(a) * 1.2, pState.pos.y + 0.12, pState.pos.z + Math.sin(a) * 1.2); m.position.y = getGroundHeight(m.position.x, m.position.z) + 0.12; scene.add(m); poops.push(m); }
-      while (poops.length > st.poops) scene.remove(poops.pop());
-    } else if (partner) { partner.visible = partnerShadow.visible = false; for (const k in bubble) bubble[k].visible = false; }
+      };
+      el.querySelector('#testOllamaBtn').onclick = async () => {
+        speech.cfg.ollamaUrl = el.querySelector('#ollamaUrl').value.trim();
+        speech.cfg.ollamaModel = el.querySelector('#ollamaModel').value.trim();
+        el.querySelector('#ollamaStatus').textContent = 'Testing…';
+        try {
+          const models = await speech.testOllama();
+          el.querySelector('#ollamaStatus').textContent = '✅ Connected! Models: ' + (models.slice(0, 5).join(', ') || 'none listed');
+        } catch (e) {
+          el.querySelector('#ollamaStatus').textContent = '❌ Could not reach Ollama: ' + (e.message || e);
+        }
+      };
+      el.querySelector('#saveAISettings').onclick = () => {
+        const sel = el.querySelector('input[name="aiMode"]:checked');
+        if (sel) speech.cfg.mode = sel.value;
+        speech.cfg.ollamaUrl = el.querySelector('#ollamaUrl').value.trim();
+        speech.cfg.ollamaModel = el.querySelector('#ollamaModel').value.trim();
+        save();
+        toast('AI Speech backend: ' + speech.cfg.mode);
+        closeModal();
+      };
+    });
+  }
 
-    // spontaneous questions (rate-limited; Quiet turns them off)
-    if (started && st && st.alive && !uiOpen && !mem.quiet) {
-      mem.nextPartnerQ -= dt; mem.nextYgg -= dt;
-      if (mem.nextPartnerQ <= 0) {
-        mem.nextPartnerQ = 150 + Math.random() * 150;
-        const q = partnerQuestion(st); if (q) askPartner(q);
-      } else if (mem.nextYgg <= 0) {
-        mem.nextYgg = 300 + Math.random() * 240;
-        const q = nextYggQuestion(mem);
-        if (mem.metYgg && q) askYgg(q, ['(Yggdrasil\'s voice reaches you from the castle.)', q.text]);
-        else if (!mem.metYgg) toast('Yggdrasil is calling you to the castle. Follow the road north.');
+  function openDexModal() {
+    const all = Object.entries(rules.species).filter(([, s]) => s.version !== 0);
+    const metCount = Object.keys(worldSim.state.dexMet).length;
+    const renderList = (q, stFilter, attrFilter) => {
+      const ql = (q || '').toLowerCase();
+      const rows = all.filter(([id, s]) => {
+        if (stFilter && s.stage !== stFilter) return false;
+        if (attrFilter && s.attribute !== attrFilter) return false;
+        if (ql && !s.name.toLowerCase().includes(ql) && !s.field.toLowerCase().includes(ql)) return false;
+        return true;
+      }).slice(0, 80);
+      return rows.map(([id, s]) => {
+        const m = worldSim.state.dexMet[id];
+        return `<div class="dex-card ${m ? 'met' : ''}"><img src="${spriteURL(id)}" loading="lazy"><div><b>${esc(s.name)}</b><br><small>${s.stage} · ${s.attribute} · ${esc(s.field)}</small></div></div>`;
+      }).join('');
+    };
+    const html = `
+      <p><b>${all.length}</b> official V-Pet Digimon live in this Digital World (Met: <b>${metCount}</b>). <small>Stats are game-balance estimates; names/stages/attributes/links from humulos.com.</small></p>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+        <input id="dexQ" placeholder="Search name or field…" style="flex:1;min-width:140px">
+        <select id="dexSt"><option value="">All Stages</option><option value="baby1">Baby I</option><option value="baby2">Baby II</option><option value="child">Child</option><option value="adult">Adult</option><option value="perfect">Perfect</option><option value="ultimate">Ultimate</option><option value="superUltimate">Super Ultimate</option></select>
+        <select id="dexAt"><option value="">All Attributes</option><option value="Vaccine">Vaccine</option><option value="Virus">Virus</option><option value="Data">Data</option><option value="Free">Free</option></select>
+      </div>
+      <div id="dexGrid" class="dex-grid">${renderList('', '', '')}</div>
+    `;
+    openModal('📖 Digital World Dex (348 Digimon)', html, (el) => {
+      const upd = () => { el.querySelector('#dexGrid').innerHTML = renderList(el.querySelector('#dexQ').value, el.querySelector('#dexSt').value, el.querySelector('#dexAt').value); };
+      el.querySelector('#dexQ').oninput = upd;
+      el.querySelector('#dexSt').onchange = upd;
+      el.querySelector('#dexAt').onchange = upd;
+    });
+  }
+
+  function openStatusModal() {
+    const st = engine.getStatus();
+    const spec = rules.species[st.species] || {};
+    const evos = engine.possibleEvolutions ? engine.possibleEvolutions() : [];
+    const dna = engine.possibleDna ? engine.possibleDna() : [];
+    const traitsStr = Object.entries(partnerAI.traits).map(([k, v]) => `${k}: ${Math.round(v * 100)}%`).join(' · ');
+    const feelStr = Object.entries(partnerAI.feelings).map(([k, v]) => `${k}: ${Math.round(v * 100)}%`).join(' · ');
+    const memLines = partnerAI.recentMemorySummary(6).split('\n').map((l) => `<div>${esc(l)}</div>`).join('');
+    const html = `
+      <div style="display:flex;gap:12px;align-items:center;margin-bottom:10px">
+        <img src="${spriteURL(st.species)}" style="width:64px;height:64px;image-rendering:pixelated;background:rgba(255,255,255,0.06);border-radius:10px;padding:4px">
+        <div>
+          <h3 style="margin:0">${esc(st.name)} <small>(${spec.stage || st.stage} · ${spec.attribute || 'Free'} · ${esc(spec.field || '')})</small></h3>
+          <div>Bond: <b>${st.bond}</b> · Training: <b>${st.training}</b> · Data Load: <b>${mem.dataLoad || 0}%</b> · Care Mistakes: <b>${st.careMistakes}</b></div>
+          <div><small>Bond Voice: <i>${esc(worldSim.partnerVoiceStyle(partnerAI))}</i></small></div>
+        </div>
+      </div>
+      <div class="card"><b>AI Heart Traits:</b> ${traitsStr}<br><b>Current Feelings:</b> ${feelStr}</div>
+      <div class="card"><b>Recent Digicore Memory:</b> ${memLines}</div>
+      <div class="card"><b>Possible Evolutions:</b> ${evos.length ? evos.map((e) => esc(e.name || e.to)).join(', ') : 'Keep training, caring, and loading data to unlock next stage.'}</div>
+      ${dna.length ? `<div class="card"><b>DNA Digivolution Ready:</b> ${dna.map((d) => `<button data-dna="${d.to}">⚡ DNA → ${esc(d.name || d.to)}</button>`).join(' ')}</div>` : ''}
+      <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+        <button id="talkPartnerBtn">💬 Talk to ${esc(st.name)}</button>
+        <button id="forceRebirthBtn">🥚 Primary Village Rebirth</button>
+      </div>
+    `;
+    openModal('❤️ Partner Digicore & Status', html, (el) => {
+      el.querySelector('#talkPartnerBtn').onclick = () => {
+        closeModal();
+        partnerAI.speak(`Tamer ${mem.tamerName} opened a heart-to-heart chat with you in ${TERMINAL_META[currentTerminal].name}. Your bond voice is ${worldSim.partnerVoiceStyle(partnerAI)}.`, (p, a, s) => speech.generate(p, a, s, { priority: true }))
+          .then((reply) => openDialog({ name: st.name, portrait: spriteURL(st.species), text: reply, ai: partnerAI, buttons: [{ t: 'Close', fn: closeDialog }] }));
+      };
+      el.querySelector('#forceRebirthBtn').onclick = () => { closeModal(); openRebirthModal(); };
+      el.querySelectorAll('[data-dna]').forEach((b) => {
+        b.onclick = () => {
+          if (engine.act('dna', { to: b.dataset.dna })) {
+            triggerEvoBurst(pPos.x, pPos.y, pPos.z, 0xfbbf24);
+            closeModal(); refreshHUD(); save();
+          }
+        };
+      });
+    });
+  }
+
+  // --- Interaction Handler (E key / Ⓔ button) ---
+  function findInteractTarget() {
+    const px = player.pos.x, pz = player.pos.z;
+    // Check terminal gates
+    const tObj = netTerminals[currentTerminal];
+    const gates = currentTerminal === 'kingdom' ? [kingdomGate] : (tObj?.gates || []);
+    for (const gt of gates) {
+      if (gt && Math.hypot(gt.position.x - px, gt.position.z - pz) < 6.5) {
+        return { kind: 'gate', gate: gt, label: `[E] Enter Gate → ${gt.userData.label}` };
+      }
+    }
+    // Check Lore Archive Kiosk in Hub
+    if (currentTerminal === 'hub' && tObj?.kiosk && Math.hypot(tObj.kiosk.position.x - px, tObj.kiosk.position.z - pz) < 6) {
+      return { kind: 'archive', label: '[E] Open Kernel Nexus Archive & Chronicle' };
+    }
+    // Check Primary Village Rebirth Pad in Dark Area
+    if (currentTerminal === 'darkarea' && tObj?.rebirthPad && Math.hypot(tObj.rebirthPad.position.x - px, tObj.rebirthPad.position.z - pz) < 11) {
+      return { kind: 'rebirth', label: '[E] Primary Village — Digi-Egg Rebirth' };
+    }
+    // Check Network Host (King Drasil, Homeros, Kunlun)
+    if (tObj?.host && Math.hypot(tObj.host.position.x - px, tObj.host.position.z - pz) < 9.5) {
+      const h = HOSTS[tObj.host.userData.hostId];
+      return { kind: 'host', hostId: h.id, label: `[E] Speak with ${h.name}` };
+    }
+    // Check Royal Kingdom Yggdrasil & Royal Knights
+    if (currentTerminal === 'kingdom') {
+      if (Math.hypot(yggPos.x - px, yggPos.z - pz) < 8) return { kind: 'ygg', label: '[E] Speak with Yggdrasil' };
+      for (const k of knightObjs) {
+        if (Math.hypot(k.pos.x - px, k.pos.z - pz) < 6.5) return { kind: 'knight', knight: k, label: `[E] Speak with ${k.name}` };
+      }
+    }
+    // Check nearest wild Digimon
+    const w = nearestWild(px, pz, 7.5);
+    if (w) return { kind: 'wild', wild: w, label: `[E] ${w.spec.name} [${w.spec.attribute}] — Talk or Battle` };
+    return null;
+  }
+
+  input.onInteract = () => {
+    if (!loggedIn || dlgOpen) return;
+    const tgt = findInteractTarget();
+    if (!tgt) return;
+    if (tgt.kind === 'gate') enterTerminal(tgt.gate.userData.targetId);
+    else if (tgt.kind === 'archive') openArchiveModal();
+    else if (tgt.kind === 'rebirth') openRebirthModal();
+    else if (tgt.kind === 'host') talkToHost(tgt.hostId);
+    else if (tgt.kind === 'ygg') talkToYggdrasil();
+    else if (tgt.kind === 'knight') {
+      const k = tgt.knight;
+      const gossip = worldSim.randomGossipLine(k.name);
+      const sit = `Tamer ${mem.tamerName} approached you at the Royal Kingdom castle.${gossip ? ' You heard: ' + gossip : ''}`;
+      k.ai.speak(sit, (p, a, s) => speech.generate(p, a, s, { priority: true })).then((reply) => {
+        openDialog({ name: k.name + ' (Royal Knight)', portrait: spriteURL(k.id), text: reply, ai: k.ai, buttons: [{ t: 'Salute', fn: closeDialog }] });
+      });
+    } else if (tgt.kind === 'wild') {
+      const w = tgt.wild;
+      worldSim.markDex(w.species);
+      const gossip = worldSim.randomGossipLine(w.spec.name);
+      const sit = `Tamer ${mem.tamerName} approached you in ${TERMINAL_META[currentTerminal].name}.${gossip ? ' You heard gossip: ' + gossip : ''}`;
+      w.ai.speak(sit, (p, a, s) => speech.generate(p, a, s, { priority: true })).then((reply) => {
+        openDialog({
+          name: `Wild ${w.spec.name} [${w.spec.attribute}]`,
+          portrait: spriteURL(w.species),
+          text: reply,
+          ai: w.ai,
+          buttons: [
+            { t: '⚔ Battle (Absorb Data)', fn: () => { closeDialog(); startBattle(w); } },
+            { t: '🤝 Befriend (+Kindness)', fn: () => {
+              w.ai.updateRelationship('tamer', mem.tamerName, 0.35, 'chat');
+              w.ai.recordEvent(`Tamer ${mem.tamerName} greeted me kindly in ${TERMINAL_META[currentTerminal].name}`, 'befriend', { joy: 0.25, fear: -0.2 });
+              worldSim.state.reputation.kindness += 1;
+              worldSim.addGossip(w.spec.name, `you showed kindness in ${TERMINAL_META[currentTerminal].name}`, currentTerminal);
+              engine.adjustBond(3);
+              toast(`🤝 Befriended ${w.spec.name}!`);
+              closeDialog(); save();
+            }},
+            { t: 'Leave', fn: closeDialog },
+          ],
+        });
+      });
+    }
+  };
+
+  // --- Care & UI Buttons ---
+  function refreshHUD() {
+    const st = engine.getStatus();
+    const spec = rules.species[st.species] || {};
+    if ($('pImg')) $('pImg').src = spriteURL(st.species);
+    if ($('pName')) $('pName').textContent = `${st.name} [${spec.attribute || 'Free'}]`;
+    if ($('pSub')) $('pSub').textContent = `${spec.stage || st.stage} · Bond ${st.bond} · Data ${mem.dataLoad || 0}%`;
+    if ($('pBars')) $('pBars').textContent = `🍖${st.hunger ?? 0} ⚡${st.energy ?? 0} ❤️${st.bond ?? 0}`;
+  }
+
+  document.querySelectorAll('[data-act]').forEach((btn) => {
+    btn.onclick = () => {
+      if (!loggedIn) return;
+      const act = btn.dataset.act;
+      SFX.beep();
+      if (act === 'status') { openStatusModal(); return; }
+      if (act === 'talk') {
+        const st = engine.getStatus();
+        partnerAI.speak(`Tamer ${mem.tamerName} wants to chat in ${TERMINAL_META[currentTerminal].name}. Bond voice: ${worldSim.partnerVoiceStyle(partnerAI)}.`, (p, a, s) => speech.generate(p, a, s, { priority: true }))
+          .then((reply) => openDialog({ name: st.name, portrait: spriteURL(st.species), text: reply, ai: partnerAI, buttons: [{ t: 'Close', fn: closeDialog }] }));
+        return;
+      }
+      if (act === 'ai') { openAISettingsModal(); return; }
+      if (act === 'dex') { openDexModal(); return; }
+      if (act === 'archive') { openArchiveModal(); return; }
+      if (act === 'quiet') { mem.quiet = !mem.quiet; btn.textContent = mem.quiet ? '🔕 Quiet: ON' : '🔔 Quiet: OFF'; toast(mem.quiet ? 'Partner quiet mode ON' : 'Partner chatter ON'); save(); return; }
+      if (act === 'sfx') { const m = SFX.toggle(); btn.textContent = m ? '🔇 SFX: OFF' : '🔊 SFX: ON'; return; }
+      engine.act(act);
+      partnerAI.recordEvent(`Tamer performed care action: ${act}`, 'care', { joy: 0.12, loneliness: -0.15 });
+      if (act === 'feed' || act === 'clean' || act === 'heal') worldSim.state.reputation.kindness += 1;
+      toast(`${engine.getStatus().name}: ${act}!`);
+      refreshHUD(); save();
+    };
+  });
+
+  if ($('termSelect')) {
+    $('termSelect').onchange = (e) => enterTerminal(e.target.value);
+  }
+  if ($('viewBtn')) {
+    $('viewBtn').onclick = () => { const m = player.toggleView(); toast(m === 'fp' ? 'First-Person POV' : 'Third-Person View'); };
+  }
+
+  // --- Login Screen Setup ---
+  function setupLoginScreen() {
+    const ov = $('loginOverlay');
+    if (!ov) { loggedIn = true; enterTerminal(new URLSearchParams(location.search).get('t') || mem.terminal || 'hub', true); return; }
+    input.enabled = false;
+    $('tamerNameInput').value = mem.tamerName || 'RG';
+    const eggSel = $('eggSelect');
+    if (eggSel) {
+      eggSel.innerHTML = (rules.starters || []).map((s) => `<option value="${s.id}">${esc(s.label)}</option>`).join('');
+    }
+    const contBtn = $('continueBtn');
+    if (contBtn) {
+      contBtn.style.display = hasExistingSave ? 'inline-block' : 'none';
+      if (hasExistingSave) contBtn.textContent = `▶ Continue (${engine.getStatus().name})`;
+    }
+    const gBtn = $('googleLoginBtn'), gHint = $('firebaseHint');
+    if (gHint) gHint.textContent = isFirebaseConfigured ? 'Firebase configured — Google Cloud Sync ready.' : 'Local Save Mode (add free Firebase config in world/firebase-config.js for Google Sign-In).';
+    if (gBtn) {
+      gBtn.onclick = async () => {
+        const res = await signInWithGoogle();
+        if (!res.ok) { if (gHint) gHint.textContent = res.reason; return; }
+        $('tamerNameInput').value = res.user.name;
+        const cs = await cloudLoad();
+        if (cs && hydrateSave(cs)) { ensurePartnerAI(); toast('☁️ Loaded cloud save!'); }
+        if (gHint) gHint.textContent = '✅ Signed in as ' + res.user.name;
+      };
+    }
+
+    const startWorld = (isNew) => {
+      mem.tamerName = ($('tamerNameInput').value || 'RG').trim();
+      if (isNew) {
+        engine.newGame(eggSel ? eggSel.value : 'botamon');
+        mem.hearts.partner = null;
+        mem.dataLoad = 0;
+        ensurePartnerAI();
+      }
+      ov.style.display = 'none';
+      loggedIn = true;
+      input.enabled = true;
+      const urlTerm = new URLSearchParams(location.search).get('t');
+      enterTerminal(urlTerm || mem.terminal || 'hub', true);
+      refreshHUD();
+
+      // Living world while away summary!
+      const away = worldSim.simulateAway();
+      if (away && away.events.length) {
+        openModal(`🌐 While You Were Away (${away.elapsedMin} min)`,
+          `<p>The Digital World kept evolving while you were offline:</p><ul>${away.events.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>`);
+      }
+      save();
+    };
+
+    if (contBtn) contBtn.onclick = () => startWorld(false);
+    $('newGameBtn').onclick = () => startWorld(true);
+  }
+  setupLoginScreen();
+
+  // --- Main Game Loop ---
+  let simAcc = 0, saveAcc = 0, chatAcc = 24;
+  function update(dt) {
+    if (!loggedIn) return;
+    simAcc += dt;
+    saveAcc += dt;
+    chatAcc -= dt;
+
+    if (simAcc >= 1.0) {
+      simAcc = 0;
+      engine.syncTime();
+      const st = engine.getStatus();
+      // Detect evolution!
+      if (st.species !== lastSpec) {
+        const oldName = (rules.species[lastSpec] && rules.species[lastSpec].name) || lastSpec;
+        lastSpec = st.species;
+        const h = STAGE_HEIGHT[st.stage] || 1.8;
+        setDigiSpecies(partnerSprite, st.species, h);
+        tryAttachGLB(st.species, partnerGroup, partnerSprite, h);
+        ensurePartnerAI();
+        partnerAI.recordEvent(`Evolved from ${oldName} into ${st.name}!`, 'evolution', { joy: 0.35, fear: -0.2 });
+        worldSim.markDex(st.species, { evolved: true });
+        worldSim.logChronicle('evolution', `${mem.tamerName}'s ${oldName} digivolved into ${st.name}!`);
+        triggerEvoBurst(pPos.x, pPos.y, pPos.z, 0x38bdf8);
+        setPartnerBubble(`I digivolved into ${st.name}!`, 7);
+        toast(`✨ DIGIVOLUTION! ${oldName} → ${st.name}!`);
+        save();
+      }
+      // Detect death -> Primary Village rebirth notice
+      if (!st.alive && !mem._deathNotified) {
+        mem._deathNotified = true;
+        worldSim.logChronicle('rebirth', `${st.name}'s data scattered — a Digi-Egg awaits at Primary Village.`);
+        toast('💔 Partner data scattered! Visit Primary Village (Dark Area terminal) for Digi-Egg rebirth.');
+      } else if (st.alive) {
+        mem._deathNotified = false;
+      }
+      refreshHUD();
+    }
+
+    if (saveAcc >= 25) { saveAcc = 0; save(); }
+
+    // Partner follows Tamer smoothly
+    const tx = player.pos.x + Math.cos(player.yaw) * 2.1 + Math.sin(player.yaw) * 1.4;
+    const tz = player.pos.z - Math.sin(player.yaw) * 2.1 + Math.cos(player.yaw) * 1.4;
+    const dx = tx - pPos.x, dz = tz - pPos.z, d = Math.hypot(dx, dz);
+    let pvx = 0, pvz = 0;
+    if (d > 1.2) {
+      const spd = Math.min(13, d * 2.6);
+      pvx = (dx / d) * spd; pvz = (dz / d) * spd;
+      pPos.x += pvx * dt; pPos.z += pvz * dt;
+    }
+    const gy = getTerminalGround(currentTerminal, pPos.x, pPos.z);
+    pPos.y = gy + (d > 1.4 ? Math.abs(Math.sin(performance.now() * 0.01)) * 0.25 : 0);
+    partnerGroup.position.copy(pPos);
+    faceSprite(partnerSprite, pvx, pvz, camera);
+
+    if (partnerBubbleTimer > 0) {
+      partnerBubbleTimer -= dt;
+      if (partnerBubbleTimer <= 0 && partnerBubble) { partnerGroup.remove(partnerBubble); partnerBubble = null; }
+    }
+
+    // Autonomous partner thoughts (respects Quiet toggle)
+    if (chatAcc <= 0) {
+      chatAcc = 32 + Math.random() * 25;
+      if (!mem.quiet && !dlgOpen && engine.getStatus().alive) {
+        const sit = `Walking beside Tamer ${mem.tamerName} in ${TERMINAL_META[currentTerminal].name} (ambient). Bond voice: ${worldSim.partnerVoiceStyle(partnerAI)}.`;
+        partnerAI.speak(sit, (p, a, s) => speech.generate(p, a, s)).then((line) => setPartnerBubble(line, 5.5));
       }
     }
 
-    // danger zone warning
-    const inPeak = inPeakZone(player.pos.x, player.pos.z);
-    if (inPeak && !mem.peakWarned) { mem.peakWarned = true; toast('⚠ Dragon Peaks: wild Digimon here are much stronger.'); }
-    if (!inPeak) mem.peakWarned = false;
+    // Update 3D Evolution Data-Burst particles
+    if (activeBurst) {
+      activeBurst.t += dt;
+      const p = activeBurst.pts.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        p.setX(i, p.getX(i) + activeBurst.vel[i * 3] * dt);
+        p.setY(i, p.getY(i) + activeBurst.vel[i * 3 + 1] * dt);
+        p.setZ(i, p.getZ(i) + activeBurst.vel[i * 3 + 2] * dt);
+      }
+      p.needsUpdate = true;
+      activeBurst.pts.material.opacity = Math.max(0, 1 - activeBurst.t / activeBurst.dur);
+      if (activeBurst.t >= activeBurst.dur) {
+        scene.remove(activeBurst.pts);
+        activeBurst.pts.geometry.dispose();
+        activeBurst.pts.material.dispose();
+        activeBurst = null;
+      }
+    }
 
-    // interaction prompt
-    const tg = !uiOpen && currentTarget();
+    // Update wild Digimon
+    const isNight = sky && (sky.timeOfDay < 0.22 || sky.timeOfDay > 0.78);
+    updateWilds(dt, player.pos, camera, isNight);
+
+    // Update interact prompt
+    const tgt = findInteractTarget();
     const pr = $('prompt');
-    if (tg) { pr.style.display = 'block'; pr.textContent = (isMobile ? 'Ⓔ ' : 'E · ') + tg.label; } else pr.style.display = 'none';
+    if (pr) {
+      pr.style.display = tgt && !dlgOpen ? 'block' : 'none';
+      if (tgt) pr.textContent = tgt.label;
+    }
   }
 
-  function markers() {
-    const m = [];
-    for (const w of wilds) if (w.state !== 'gone') m.push({ x: w.pos.x, z: w.pos.z, c: w.zone === 'peak' ? '#ff4040' : '#ffa030', r: 2 });
-    m.push({ x: YGG.x, z: YGG.z, c: '#f2d27a', r: 4 });
-    if (partner && partner.visible) m.push({ x: pState.pos.x, z: pState.pos.z, c: '#7fe0ff', r: 2.5 });
-    return m;
-  }
-  return { update, markers, engine, save };
+  return {
+    engine,
+    speech,
+    worldSim,
+    get partnerAI() { return partnerAI; },
+    get currentTerminal() { return currentTerminal; },
+    enterTerminal,
+    save,
+    update,
+    openArchiveModal,
+    openAISettingsModal,
+    openDexModal,
+    openStatusModal,
+    startWorldForTest: () => { loggedIn = true; input.enabled = true; enterTerminal('hub', true); },
+  };
 }

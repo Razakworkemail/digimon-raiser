@@ -1,167 +1,306 @@
 import * as THREE from 'three';
-import { getHeight, getGroundHeight } from '../terrain.js';
-import { CASTLE, VILLAGES, MOUNTAINS, WATER_LEVEL, HALF } from '../config.js';
-import { mulberry32 } from '../noise.js';
-import { makeDigiSprite, faceSprite, setDigiSpecies } from './billboards.js';
+import { getHeight } from '../terrain.js';
+import { CASTLE, MOUNTAINS, WATER_LEVEL } from '../config.js';
+import { TERMINAL_META, getTerminalGround } from '../terminals.js';
+import { makeDigiSprite, faceSprite, setDigiSpecies, textSprite, bubbleSprite } from './billboards.js';
+import { tryAttachGLB } from './glb-loader.js';
+import { DigimonAI, defaultTraitsFor } from '../ai/heart.js';
 
-// Wild Digimon: wander, occasionally scuffle with each other, stronger ones at the dragon peaks.
-export const STAGE_HEIGHT = { baby1: 1.0, baby2: 1.2, child: 1.7, adult: 2.6, perfect: 3.3, ultimate: 3.8, superUltimate: 4.2 };
+export const STAGE_HEIGHT = {
+  baby1: 1.0, baby2: 1.2, child: 1.7, adult: 2.5,
+  perfect: 3.2, ultimate: 3.8, superUltimate: 4.3,
+};
+
 export const wilds = [];
 const rnd = Math.random;
-let scene, rules, pools, onEvent = () => {};
+let sceneRef = null, rulesRef = null, activeTerminal = 'hub', speechRef = null, onEventRef = () => {};
+let wildGroup = null;
+let bubbleCooldown = 0;
 
 export function inPeakZone(x, z) {
+  if (activeTerminal !== 'kingdom') return false;
   for (const m of MOUNTAINS) if (Math.hypot(x - m.x, z - m.z) < m.r * 0.75 && getHeight(x, z) > 30) return true;
   return false;
 }
-function speciesPools(rules) {
-  const by = {};
+
+function poolForTerminal(rules, termId) {
+  const meta = TERMINAL_META[termId] || TERMINAL_META.hub;
+  const preferred = [];
+  const fallback = [];
   for (const [id, s] of Object.entries(rules.species)) {
-    if (s.version === 0) continue; // example/placeholder species (e.g. DNA example) are not wild
-    (by[s.stage] = by[s.stage] || []).push(id);
+    if (s.version === 0) continue;
+    if (!meta.stages.includes(s.stage)) continue;
+    if (meta.fields.includes(s.field)) preferred.push(id);
+    else fallback.push(id);
   }
-  return by;
+  return { preferred: preferred.length ? preferred : fallback, fallback: fallback.length ? fallback : preferred };
 }
-function randomLandPoint(zone) {
-  for (let i = 0; i < 200; i++) {
-    let x, z;
-    if (zone === 'peak') {
-      const m = MOUNTAINS[Math.floor(rnd() * MOUNTAINS.length)];
-      const a = rnd() * Math.PI * 2, r = m.r * (0.15 + rnd() * 0.55);
-      x = m.x + Math.cos(a) * r; z = m.z + Math.sin(a) * r;
-      if (getHeight(x, z) < 35) continue;
+
+function spawnPoint(termId) {
+  const meta = TERMINAL_META[termId] || TERMINAL_META.hub;
+  const lim = Math.min(meta.half - 10, termId === 'kingdom' ? 250 : meta.half - 8);
+  for (let i = 0; i < 40; i++) {
+    const x = (rnd() * 2 - 1) * lim;
+    const z = (rnd() * 2 - 1) * lim;
+    if (termId === 'kingdom') {
+      if (Math.hypot(x - CASTLE.x, z - CASTLE.z) < 28) continue;
+      if (getHeight(x, z) < WATER_LEVEL + 1.2) continue;
+    } else if (termId === 'hub') {
+      if (Math.hypot(x, z + 10) < 16) continue;
+      if (Math.hypot(x, z - 26) < 10) continue;
     } else {
-      x = (rnd() * 2 - 1) * (HALF - 60); z = (rnd() * 2 - 1) * (HALF - 60);
-      const h = getHeight(x, z);
-      if (h < WATER_LEVEL + 0.8 || h > 32) continue;
-      if (Math.hypot(x - CASTLE.x, z - CASTLE.z) < CASTLE.r + 25) continue;
-      if (VILLAGES.some((v) => Math.hypot(x - v.x, z - v.z) < v.r * 0.8)) continue;
-      if (inPeakZone(x, z)) continue;
+      if (Math.hypot(x, z + 32) < 16) continue;
+      if (Math.hypot(x, z - 44) < 12) continue;
+      if (termId === 'darkarea' && x > 10 && z > 8) continue; // keep Primary Village peaceful
     }
     return { x, z };
   }
-  return { x: 60, z: 60 };
-}
-function chooseSpecies(zone) {
-  const r = rnd();
-  let stage;
-  if (zone === 'peak') stage = r < 0.45 ? 'adult' : 'perfect';
-  else stage = r < 0.62 ? 'child' : r < 0.95 ? 'adult' : 'perfect';
-  const list = pools[stage] || pools.child;
-  return list[Math.floor(rnd() * list.length)];
+  return { x: 18, z: -18 };
 }
 
-export function initWilds(s, r, count, peakCount, cb) {
-  scene = s; rules = r; pools = speciesPools(r); onEvent = cb || onEvent;
-  for (let i = 0; i < count; i++) spawn(i < peakCount ? 'peak' : 'field');
+export function clearWilds() {
+  if (wildGroup && sceneRef) sceneRef.remove(wildGroup);
+  wildGroup = null;
+  wilds.length = 0;
 }
-const shadowGeo = new THREE.CircleGeometry(0.5, 12).rotateX(-Math.PI / 2);
-const shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false });
-function spawn(zone, w) {
-  const species = chooseSpecies(zone);
-  const stage = rules.species[species].stage;
-  const h = STAGE_HEIGHT[stage] || 2;
-  const pt = randomLandPoint(zone);
-  if (!w) {
-    w = { sprite: makeDigiSprite(species, h), shadow: new THREE.Mesh(shadowGeo, shadowMat) };
-    scene.add(w.sprite); scene.add(w.shadow); wilds.push(w);
-  } else setDigiSpecies(w.sprite, species, h);
-  Object.assign(w, {
-    species, stage, zone, power: zone === 'peak' ? 1.5 : 1, h,
-    pos: new THREE.Vector3(pt.x, getGroundHeight(pt.x, pt.z), pt.z), home: new THREE.Vector3(pt.x, 0, pt.z),
-    target: null, wait: rnd() * 4, speed: 1.2 + rnd() * 1.4, state: 'wander', t: rnd() * 10, foe: null, fightT: 0, goneT: 0, alpha: 1, faceRight: false,
-  });
-  w.shadow.scale.setScalar(h * 0.55);
-  w.sprite.visible = w.shadow.visible = true;
-  w.sprite.material.opacity = 1;
-  return w;
+
+export function initWilds(scene, rules, termId, isMobile, speechEngine, onEvent, savedHearts = {}) {
+  sceneRef = scene;
+  rulesRef = rules;
+  activeTerminal = termId;
+  speechRef = speechEngine;
+  onEventRef = onEvent || (() => {});
+  clearWilds();
+
+  wildGroup = new THREE.Group();
+  scene.add(wildGroup);
+
+  const count = termId === 'hub' ? (isMobile ? 10 : 16) : (isMobile ? 16 : 26);
+  const { preferred, fallback } = poolForTerminal(rules, termId);
+  const allPool = preferred.length ? preferred : Object.keys(rules.species);
+
+  // Create 3-4 territory/pack anchors
+  const anchors = [];
+  for (let a = 0; a < 4; a++) anchors.push(spawnPoint(termId));
+
+  for (let i = 0; i < count; i++) {
+    const usePref = rnd() < 0.8 || !fallback.length;
+    const pool = usePref ? preferred : fallback;
+    const sid = pool[Math.floor(rnd() * pool.length)] || allPool[0];
+    const spec = rules.species[sid];
+    if (!spec) continue;
+
+    const anchor = anchors[i % anchors.length];
+    const pt = i % 3 === 0 ? spawnPoint(termId) : {
+      x: anchor.x + (rnd() - 0.5) * 26,
+      z: anchor.z + (rnd() - 0.5) * 26,
+    };
+    const h = STAGE_HEIGHT[spec.stage] || 1.8;
+    const g = new THREE.Group();
+    const spr = makeDigiSprite(sid, h);
+    g.add(spr);
+
+    const attrTag = spec.attribute === 'Vaccine' ? '[VAC]' : spec.attribute === 'Virus' ? '[VIR]' : spec.attribute === 'Data' ? '[DAT]' : '[FREE]';
+    const lbl = textSprite(`${spec.name} ${attrTag}`, 0.44, {
+      color: spec.attribute === 'Vaccine' ? '#bae6fd' : spec.attribute === 'Virus' ? '#fdba74' : '#fef3c7',
+      bg: 'rgba(10,16,28,0.72)',
+    });
+    lbl.position.y = h + 0.48;
+    g.add(lbl);
+
+    const y = getTerminalGround(termId, pt.x, pt.z);
+    g.position.set(pt.x, y, pt.z);
+    wildGroup.add(g);
+    tryAttachGLB(sid, g, spr, h);
+
+    const heartKey = `wild_${termId}_${sid}_${i}`;
+    const ai = savedHearts[heartKey]
+      ? DigimonAI.fromJSON(savedHearts[heartKey])
+      : new DigimonAI(spec.name, `${spec.stage} ${spec.attribute} Digimon`, defaultTraitsFor(spec, sid, rnd), {
+          id: heartKey, stage: spec.stage, attribute: spec.attribute, field: spec.field,
+        });
+
+    wilds.push({
+      uid: heartKey,
+      species: sid,
+      spec,
+      group: g,
+      sprite: spr,
+      label: lbl,
+      bubble: null,
+      bubbleTimer: 0,
+      ai,
+      x: pt.x, z: pt.z,
+      homeX: pt.x, homeZ: pt.z,
+      vx: 0, vz: 0,
+      state: 'wander',
+      timer: 1 + rnd() * 4,
+      target: null,
+      respawn: 0,
+      dataLoaded: 0,
+      peak: inPeakZone(pt.x, pt.z),
+    });
+  }
 }
-export function defeat(w, respawnIn = 45) { w.state = 'gone'; w.goneT = respawnIn; w.poofT = 0.6; }
-export function scare(w, from) {
-  const dx = w.pos.x - from.x, dz = w.pos.z - from.z, d = Math.hypot(dx, dz) || 1;
-  w.target = new THREE.Vector3(w.pos.x + dx / d * 25, 0, w.pos.z + dz / d * 25); w.wait = 0; w.state = 'wander'; w.speed = 4;
+
+function setBubble(w, text, secs = 5.5) {
+  if (w.bubble) { w.group.remove(w.bubble); w.bubble = null; }
+  const b = bubbleSprite(text, 0.56);
+  const h = STAGE_HEIGHT[w.spec.stage] || 1.8;
+  b.position.y = h + 1.15;
+  w.group.add(b);
+  w.bubble = b;
+  w.bubbleTimer = secs;
 }
-export function nearestWild(pos, maxD) {
+
+function tryWildEvolve(w) {
+  const evos = (w.spec.evolutions || []).map((e) => e.to).filter((id) => rulesRef.species[id]);
+  if (!evos.length) return false;
+  const nextId = evos[Math.floor(rnd() * evos.length)];
+  const nextSpec = rulesRef.species[nextId];
+  const oldName = w.spec.name;
+  w.species = nextId;
+  w.spec = nextSpec;
+  const h = STAGE_HEIGHT[nextSpec.stage] || 2.2;
+  setDigiSpecies(w.sprite, nextId, h);
+  tryAttachGLB(nextId, w.group, w.sprite, h);
+  w.group.remove(w.label);
+  const attrTag = nextSpec.attribute === 'Vaccine' ? '[VAC]' : nextSpec.attribute === 'Virus' ? '[VIR]' : nextSpec.attribute === 'Data' ? '[DAT]' : '[FREE]';
+  w.label = textSprite(`${nextSpec.name} ${attrTag}`, 0.44, { color: '#fef08a', bg: 'rgba(10,16,28,0.8)' });
+  w.label.position.y = h + 0.48;
+  w.group.add(w.label);
+  w.ai.name = nextSpec.name;
+  w.ai.stage = nextSpec.stage;
+  w.ai.attribute = nextSpec.attribute;
+  w.ai.recordEvent(`Evolved from ${oldName} into ${nextSpec.name} after absorbing wild data`, 'wild evolution', { joy: 0.25, fear: -0.15 });
+  setBubble(w, `I evolved into ${nextSpec.name}!`, 6.5);
+  onEventRef('wildEvolve', { oldName, newName: nextSpec.name, x: w.x, z: w.z });
+  return true;
+}
+
+export function updateWilds(dt, playerPos, camera, isNight = false) {
+  bubbleCooldown = Math.max(0, bubbleCooldown - dt);
+  const meta = TERMINAL_META[activeTerminal] || TERMINAL_META.hub;
+  const lim = meta.half - 6;
+
+  for (const w of wilds) {
+    if (w.bubbleTimer > 0) {
+      w.bubbleTimer -= dt;
+      if (w.bubbleTimer <= 0 && w.bubble) { w.group.remove(w.bubble); w.bubble = null; }
+    }
+    if (w.respawn > 0) {
+      w.respawn -= dt;
+      if (w.respawn <= 0) {
+        const pt = spawnPoint(activeTerminal);
+        w.x = pt.x; w.z = pt.z; w.group.visible = true; w.state = 'wander';
+      }
+      continue;
+    }
+
+    // Day/night ecosystem schedule: nocturnal Nightmare Soldiers/Virus thrive at night; others slow down
+    const nocturnal = w.spec.field === 'Nightmare Soldiers' || w.spec.attribute === 'Virus';
+    const activityMult = isNight ? (nocturnal ? 1.25 : 0.45) : (nocturnal ? 0.7 : 1.0);
+
+    w.timer -= dt;
+    if (w.timer <= 0) {
+      if (w.state === 'scuffle' && w.target) {
+        const foe = w.target;
+        const myPow = (w.spec.power || 20) * (0.85 + rnd() * 0.35);
+        const foePow = (foe.spec.power || 20) * (0.85 + rnd() * 0.35);
+        if (myPow >= foePow) {
+          w.dataLoaded++;
+          w.ai.recordEvent(`Won a wild clash against ${foe.spec.name} and absorbed data`, 'wild scuffle', { joy: 0.12 });
+          w.ai.updateRelationship(foe.uid, foe.spec.name, -0.15, 'fight');
+          foe.ai.recordEvent(`Lost a wild clash to ${w.spec.name}`, 'wild scuffle', { fear: 0.15, joy: -0.1 });
+          if (w.dataLoaded >= 2 && rnd() < 0.55) tryWildEvolve(w);
+        }
+        w.target = null;
+        w.state = 'wander';
+        w.timer = 3 + rnd() * 4;
+      } else {
+        // Check nearby wild for pack chat or rivalry scuffle
+        const near = wilds.find((o) => o !== w && o.respawn <= 0 && Math.hypot(o.x - w.x, o.z - w.z) < 11);
+        if (near && rnd() < 0.28) {
+          const sameField = near.spec.field === w.spec.field;
+          if (!sameField && (w.ai.traits.aggression > 0.5 || rnd() < 0.35) && activeTerminal !== 'hub') {
+            w.state = 'scuffle';
+            w.target = near;
+            w.timer = 2.6;
+            const dx = near.x - w.x, dz = near.z - w.z, d = Math.hypot(dx, dz) || 1;
+            w.vx = (dx / d) * 3.2; w.vz = (dz / d) * 3.2;
+          } else {
+            // Friendly pack interaction
+            w.ai.updateRelationship(near.uid, near.spec.name, 0.15, 'chat');
+            near.ai.updateRelationship(w.uid, w.spec.name, 0.15, 'chat');
+            w.state = 'idle';
+            w.vx = w.vz = 0;
+            w.timer = 2.5 + rnd() * 3;
+            if (bubbleCooldown <= 0 && Math.hypot(w.x - playerPos.x, w.z - playerPos.z) < 28) {
+              bubbleCooldown = 5.5;
+              w.ai.speak(`Wild banter with ${near.spec.name} in ${meta.name}`, (p, ai, sit) => speechRef.generate(p, ai, sit))
+                .then((line) => setBubble(w, line, 5.2));
+            }
+          }
+        } else {
+          // Wander around home territory
+          const ang = rnd() * Math.PI * 2;
+          const pullX = (w.homeX - w.x) * 0.04;
+          const pullZ = (w.homeZ - w.z) * 0.04;
+          const spd = (1.6 + rnd() * 1.8) * activityMult;
+          w.vx = Math.cos(ang) * spd + pullX;
+          w.vz = Math.sin(ang) * spd + pullZ;
+          w.state = rnd() < 0.3 ? 'idle' : 'wander';
+          if (w.state === 'idle') { w.vx = w.vz = 0; }
+          w.timer = 2 + rnd() * 4.5;
+        }
+      }
+    }
+
+    // Gentle obstacle avoidance around central host / castle
+    const centerZ = activeTerminal === 'kingdom' ? CASTLE.z : (activeTerminal === 'hub' ? -10 : -32);
+    const centerX = activeTerminal === 'kingdom' ? CASTLE.x : 0;
+    const distC = Math.hypot(w.x - centerX, w.z - centerZ);
+    const minR = activeTerminal === 'kingdom' ? 24 : 11;
+    if (distC < minR && distC > 0.1) {
+      w.vx += ((w.x - centerX) / distC) * 4 * dt;
+      w.vz += ((w.z - centerZ) / distC) * 4 * dt;
+    }
+
+    w.x = Math.max(-lim, Math.min(lim, w.x + w.vx * dt));
+    w.z = Math.max(-lim, Math.min(lim, w.z + w.vz * dt));
+    const y = getTerminalGround(activeTerminal, w.x, w.z);
+    const hop = w.state === 'scuffle' ? Math.abs(Math.sin(performance.now() * 0.015)) * 0.65 : (w.state === 'wander' ? Math.abs(Math.sin(performance.now() * 0.006 + w.x)) * 0.15 : 0);
+    w.group.position.set(w.x, y + hop, w.z);
+    faceSprite(w.sprite, w.vx, w.vz, camera);
+
+    // Ambient speech bubble when Tamer walks close
+    if (bubbleCooldown <= 0 && !w.bubble && Math.hypot(w.x - playerPos.x, w.z - playerPos.z) < 13 && rnd() < 0.012) {
+      bubbleCooldown = 7.0;
+      w.ai.nudgeFeelings({ loneliness: -0.1, curiosity: 0.08 });
+      w.ai.speak(`A human Tamer walked near you in ${meta.name} (ambient).`, (p, ai, sit) => speechRef.generate(p, ai, sit))
+        .then((line) => setBubble(w, line, 5.0));
+    }
+  }
+}
+
+export function nearestWild(x, z, maxD = 8.5) {
   let best = null, bd = maxD;
   for (const w of wilds) {
-    if (w.state !== 'wander') continue;
-    const d = Math.hypot(w.pos.x - pos.x, w.pos.z - pos.z);
+    if (w.respawn > 0) continue;
+    const d = Math.hypot(w.x - x, w.z - z);
     if (d < bd) { bd = d; best = w; }
   }
   return best;
 }
 
-let fightTimer = 12;
-const camRight = new THREE.Vector3();
-export function updateWilds(dt, t, camera, playerPos, nightDim) {
-  camRight.setFromMatrixColumn(camera.matrixWorld, 0);
-  // occasionally start a scuffle between two nearby wanderers
-  fightTimer -= dt;
-  if (fightTimer <= 0) {
-    fightTimer = 10 + rnd() * 15;
-    const cand = wilds.filter((w) => w.state === 'wander');
-    for (let i = 0; i < 8 && cand.length > 1; i++) {
-      const a = cand[Math.floor(rnd() * cand.length)];
-      let b = null, bd = 45;
-      for (const c of cand) if (c !== a) { const d = a.pos.distanceTo(c.pos); if (d < bd) { bd = d; b = c; } }
-      if (b) { a.state = b.state = 'approach'; a.foe = b; b.foe = a; break; }
-    }
-  }
-  for (const w of wilds) {
-    w.t += dt;
-    const s = w.sprite;
-    if (w.state === 'gone') {
-      if (w.poofT > 0) { w.poofT -= dt; const k = Math.max(0, w.poofT / 0.6); s.scale.set(w.h * k, w.h * (0.3 + 0.7 * k), 1); if (w.poofT <= 0) { s.visible = w.shadow.visible = false; } }
-      w.goneT -= dt;
-      if (w.goneT <= 0) spawn(w.zone, w);
-      continue;
-    }
-    // far away: freeze (cheap)
-    const pd = Math.hypot(w.pos.x - playerPos.x, w.pos.z - playerPos.z);
-    let moving = false, dx = 0, dz = 0;
-    if (w.state === 'wander') {
-      if (pd < 260) {
-        if (!w.target) {
-          w.wait -= dt;
-          if (w.wait <= 0) { const a = rnd() * 6.283, r = 4 + rnd() * 22; w.target = new THREE.Vector3(w.home.x + Math.cos(a) * r, 0, w.home.z + Math.sin(a) * r); w.speed = 1.2 + rnd() * 1.4; }
-        } else {
-          dx = w.target.x - w.pos.x; dz = w.target.z - w.pos.z; const d = Math.hypot(dx, dz);
-          if (d < 0.5) { w.target = null; w.wait = 2 + rnd() * 6; }
-          else {
-            const nx = w.pos.x + dx / d * w.speed * dt, nz = w.pos.z + dz / d * w.speed * dt;
-            if (getHeight(nx, nz) > WATER_LEVEL + 0.4) { w.pos.x = nx; w.pos.z = nz; moving = true; } else { w.target = null; w.wait = 1; }
-          }
-        }
-      }
-    } else if (w.state === 'approach') {
-      const f = w.foe;
-      if (!f || f.state === 'gone') { w.state = 'wander'; w.foe = null; }
-      else {
-        dx = f.pos.x - w.pos.x; dz = f.pos.z - w.pos.z; const d = Math.hypot(dx, dz);
-        if (d < (w.h + f.h) * 0.45) { w.state = f.state = 'fight'; w.fightT = f.fightT = 3.5; onEvent('wildFight', { a: w, b: f }); }
-        else { w.pos.x += dx / d * 3 * dt; w.pos.z += dz / d * 3 * dt; moving = true; }
-      }
-    } else if (w.state === 'fight') {
-      w.fightT -= dt;
-      const f = w.foe;
-      dx = f ? f.pos.x - w.pos.x : 0; dz = f ? f.pos.z - w.pos.z : 0;
-      w.jx = Math.sin(w.t * 37) * 0.25; w.jy = Math.abs(Math.sin(w.t * 23)) * 0.5;
-      if (w.fightT <= 0 && f && f.state === 'fight') {
-        // decide loser: higher stage tends to win, some randomness
-        const order = ['child', 'adult', 'perfect', 'ultimate'];
-        const sa = order.indexOf(w.stage) * w.power + rnd() * 1.5, sb = order.indexOf(f.stage) * f.power + rnd() * 1.5;
-        const loser = sa >= sb ? f : w, winner = loser === w ? f : w;
-        defeat(loser, 40 + rnd() * 30); winner.state = 'wander'; winner.foe = null; winner.target = null; winner.wait = 3;
-        onEvent('wildFightEnd', { winner, loser });
-      }
-    }
-    w.pos.y = getGroundHeight(w.pos.x, w.pos.z);
-    // face movement direction on screen
-    if (Math.abs(dx) + Math.abs(dz) > 0.01) w.faceRight = (dx * camRight.x + dz * camRight.z) > 0;
-    faceSprite(s, w.faceRight);
-    const bob = moving ? Math.abs(Math.sin(w.t * 9)) * 0.18 : Math.sin(w.t * 2) * 0.03;
-    const fx = w.state === 'fight' ? w.jx || 0 : 0, fy = w.state === 'fight' ? w.jy || 0 : 0;
-    s.position.set(w.pos.x + fx, w.pos.y + bob + fy, w.pos.z);
-    w.shadow.position.set(w.pos.x, w.pos.y + 0.05, w.pos.z);
-  }
+export function defeat(w) {
+  w.respawn = 45;
+  w.group.visible = false;
+  w.state = 'defeated';
+}
+
+export function scare(w, px, pz) {
+  const dx = w.x - px, dz = w.z - pz, d = Math.hypot(dx, dz) || 1;
+  w.vx = (dx / d) * 6; w.vz = (dz / d) * 6;
+  w.state = 'flee'; w.timer = 3;
 }

@@ -1,11 +1,13 @@
-// Keyboard, mouse-drag look, wheel zoom, and touch (virtual joystick + drag-to-look).
+// Keyboard, Pointer-Lock + mouse-drag look, wheel zoom, and touch (left joystick + right drag-to-look).
 export function createInput(canvas) {
   const keys = {};
   const inp = {
     keys, look: { dx: 0, dy: 0 }, zoom: 0, joy: { x: 0, y: 0, active: false },
-    jump: false, run: false, enabled: true, onInteract: null, onKey: null,
+    jump: false, run: false, enabled: true, pointerLocked: false,
+    onInteract: null, onKey: null,
   };
   const typing = (e) => e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA');
+
   addEventListener('keydown', (e) => {
     if (typing(e)) return;
     keys[e.code] = true;
@@ -16,74 +18,84 @@ export function createInput(canvas) {
   addEventListener('keyup', (e) => { keys[e.code] = false; });
   addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 
-  // mouse drag to look
+  // Pointer lock (desktop POV) + drag fallback
   let dragging = false, lx = 0, ly = 0;
-  canvas.addEventListener('mousedown', (e) => { dragging = true; lx = e.clientX; ly = e.clientY; });
+  document.addEventListener('pointerlockchange', () => {
+    inp.pointerLocked = document.pointerLockElement === canvas;
+    document.body.classList.toggle('plock', inp.pointerLocked);
+  });
+
+  canvas.addEventListener('mousedown', (e) => {
+    if (!inp.enabled) return;
+    if (e.button === 0 && !inp.pointerLocked && canvas.requestPointerLock && !document.body.classList.contains('touch')) {
+      try { canvas.requestPointerLock(); } catch {}
+    }
+    dragging = true; lx = e.clientX; ly = e.clientY;
+  });
   addEventListener('mouseup', () => { dragging = false; });
   addEventListener('mousemove', (e) => {
-    if (!dragging) return;
-    inp.look.dx += e.clientX - lx; inp.look.dy += e.clientY - ly; lx = e.clientX; ly = e.clientY;
+    if (!inp.enabled) return;
+    if (inp.pointerLocked) {
+      inp.look.dx += e.movementX || 0;
+      inp.look.dy += e.movementY || 0;
+    } else if (dragging) {
+      inp.look.dx += e.clientX - lx;
+      inp.look.dy += e.clientY - ly;
+      lx = e.clientX; ly = e.clientY;
+    }
   });
-  canvas.addEventListener('wheel', (e) => { inp.zoom += Math.sign(e.deltaY); e.preventDefault(); }, { passive: false });
-  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('wheel', (e) => { inp.zoom += Math.sign(e.deltaY); }, { passive: true });
 
-  // touch: joystick element + drag anywhere else on the canvas to look
-  const joyEl = document.getElementById('joy'), knob = document.getElementById('joyKnob');
-  let joyId = null, jcx = 0, jcy = 0;
-  const R = 46;
+  // Touch: virtual joystick on left, drag-to-look on right
+  const joyEl = document.getElementById('joy'), knobEl = document.getElementById('joyKnob');
+  let joyId = null, lookId = null, jx = 0, jy = 0, tLx = 0, tLy = 0;
+  const maxR = 44;
   if (joyEl) {
     joyEl.addEventListener('touchstart', (e) => {
       const t = e.changedTouches[0]; joyId = t.identifier;
-      const r = joyEl.getBoundingClientRect(); jcx = r.left + r.width / 2; jcy = r.top + r.height / 2;
-      moveJoy(t); e.preventDefault();
+      const r = joyEl.getBoundingClientRect(); jx = r.left + r.width / 2; jy = r.top + r.height / 2;
+      inp.joy.active = true; e.preventDefault();
     }, { passive: false });
-    joyEl.addEventListener('touchmove', (e) => {
-      for (const t of e.changedTouches) if (t.identifier === joyId) moveJoy(t);
-      e.preventDefault();
-    }, { passive: false });
-    const end = (e) => { for (const t of e.changedTouches) if (t.identifier === joyId) { joyId = null; inp.joy.x = inp.joy.y = 0; inp.joy.active = false; knob.style.transform = 'translate(-50%,-50%)'; } };
-    joyEl.addEventListener('touchend', end); joyEl.addEventListener('touchcancel', end);
   }
-  function moveJoy(t) {
-    let dx = t.clientX - jcx, dy = t.clientY - jcy;
-    const d = Math.hypot(dx, dy); if (d > R) { dx *= R / d; dy *= R / d; }
-    inp.joy.x = dx / R; inp.joy.y = -dy / R; inp.joy.active = true;
-    inp.run = d > R * 0.95;
-    knob.style.transform = 'translate(calc(-50% + ' + dx + 'px), calc(-50% + ' + dy + 'px))';
-  }
-  const lookTouches = new Map();
-  canvas.addEventListener('touchstart', (e) => {
-    for (const t of e.changedTouches) lookTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
-    e.preventDefault();
-  }, { passive: false });
-  canvas.addEventListener('touchmove', (e) => {
+  addEventListener('touchstart', (e) => {
+    if (!inp.enabled) return;
     for (const t of e.changedTouches) {
-      const p = lookTouches.get(t.identifier); if (!p) continue;
-      inp.look.dx += (t.clientX - p.x) * 1.3; inp.look.dy += (t.clientY - p.y) * 1.3;
-      p.x = t.clientX; p.y = t.clientY;
+      if (t.identifier === joyId) continue;
+      if (e.target && e.target.closest && e.target.closest('#ui, #loginOverlay, #modalOverlay, button, input, select')) continue;
+      if (lookId === null) { lookId = t.identifier; tLx = t.clientX; tLy = t.clientY; }
     }
-    e.preventDefault();
+  }, { passive: true });
+  addEventListener('touchmove', (e) => {
+    for (const t of e.changedTouches) {
+      if (t.identifier === joyId && knobEl) {
+        let dx = t.clientX - jx, dy = t.clientY - jy;
+        const d = Math.hypot(dx, dy);
+        if (d > maxR) { dx *= maxR / d; dy *= maxR / d; }
+        knobEl.style.transform = `translate(${dx}px,${dy}px)`;
+        inp.joy.x = dx / maxR; inp.joy.y = dy / maxR;
+        e.preventDefault();
+      } else if (t.identifier === lookId && inp.enabled) {
+        inp.look.dx += (t.clientX - tLx) * 1.45;
+        inp.look.dy += (t.clientY - tLy) * 1.45;
+        tLx = t.clientX; tLy = t.clientY;
+      }
+    }
   }, { passive: false });
-  const tend = (e) => { for (const t of e.changedTouches) lookTouches.delete(t.identifier); };
-  canvas.addEventListener('touchend', tend); canvas.addEventListener('touchcancel', tend);
-
-  const bE = document.getElementById('btnE'), bJ = document.getElementById('btnJump');
-  if (bE) bE.addEventListener('touchstart', (e) => { e.preventDefault(); inp.onInteract && inp.onInteract(); }, { passive: false });
-  if (bE) bE.addEventListener('click', () => inp.onInteract && inp.onInteract());
-  if (bJ) bJ.addEventListener('touchstart', (e) => { e.preventDefault(); inp.jump = true; }, { passive: false });
-
-  // movement vector: x = right, y = forward (camera relative)
-  inp.move = () => {
-    if (!inp.enabled) return { x: 0, y: 0, run: false };
-    let x = 0, y = 0;
-    if (keys.KeyW || keys.ArrowUp) y += 1;
-    if (keys.KeyS || keys.ArrowDown) y -= 1;
-    if (keys.KeyD || keys.ArrowRight) x += 1;
-    if (keys.KeyA || keys.ArrowLeft) x -= 1;
-    let run = keys.ShiftLeft || keys.ShiftRight;
-    if (inp.joy.active) { x = inp.joy.x; y = inp.joy.y; run = inp.run; }
-    const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
-    return { x, y, run };
+  const endTouch = (e) => {
+    for (const t of e.changedTouches) {
+      if (t.identifier === joyId) {
+        joyId = null; inp.joy.x = inp.joy.y = 0; inp.joy.active = false;
+        if (knobEl) knobEl.style.transform = 'translate(0,0)';
+      } else if (t.identifier === lookId) { lookId = null; }
+    }
   };
+  addEventListener('touchend', endTouch);
+  addEventListener('touchcancel', endTouch);
+
+  const jumpBtn = document.getElementById('jumpBtn');
+  if (jumpBtn) jumpBtn.addEventListener('touchstart', (e) => { e.preventDefault(); inp.jump = true; }, { passive: false });
+  const actBtn = document.getElementById('actBtn');
+  if (actBtn) actBtn.addEventListener('touchstart', (e) => { e.preventDefault(); if (inp.onInteract) inp.onInteract(); }, { passive: false });
+
   return inp;
 }
