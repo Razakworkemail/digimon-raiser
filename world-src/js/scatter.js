@@ -75,8 +75,8 @@ export function buildScatter(scene) {
     new THREE.ConeGeometry(1.8, 3.8, 7).translate(0, 9.8, 0)].map(g => g.toNonIndexed()));
   const trunk = new THREE.CylinderGeometry(0.35, 0.55, 4, 6).translate(0, 2, 0);
   const pineCol = (it, c) => c.setHSL(0.30 + it.hue * 0.06, 0.45, 0.22 + it.hue * 0.08);
-  scene.add(makeInstanced(trunk, trunkM, pines, true));
-  scene.add(makeInstanced(pineLeaf, leafM, pines, true, pineCol));
+  const pineTrunkMesh = makeInstanced(trunk, trunkM, pines, true); pineTrunkMesh.name = 'pineTrunk'; pineTrunkMesh.userData.items = pines; scene.add(pineTrunkMesh);
+  const pineLeafMesh = makeInstanced(pineLeaf, leafM, pines, true, pineCol); pineLeafMesh.name = 'pineLeaf'; pineLeafMesh.userData.items = pines; scene.add(pineLeafMesh);
   // oak = lumpy blobs
   const oakLeaf = mergeGeometries([
     new THREE.IcosahedronGeometry(2.8, 0).translate(0, 5.6, 0),
@@ -85,8 +85,8 @@ export function buildScatter(scene) {
     new THREE.IcosahedronGeometry(1.8, 0).translate(0.2, 7.3, 0.3)]);
   const oakTrunk = new THREE.CylinderGeometry(0.4, 0.6, 4.4, 6).translate(0, 2.2, 0);
   const oakCol = (it, c) => c.setHSL(0.2 + it.hue * 0.09, 0.5, 0.32 + it.hue * 0.1);
-  scene.add(makeInstanced(oakTrunk, trunkM, oaks, true));
-  scene.add(makeInstanced(oakLeaf, leafM, oaks, true, oakCol));
+  const oakTrunkMesh = makeInstanced(oakTrunk, trunkM, oaks, true); oakTrunkMesh.name = 'oakTrunk'; oakTrunkMesh.userData.items = oaks; scene.add(oakTrunkMesh);
+  const oakLeafMesh = makeInstanced(oakLeaf, leafM, oaks, true, oakCol); oakLeafMesh.name = 'oakLeaf'; oakLeafMesh.userData.items = oaks; scene.add(oakLeafMesh);
 
   // ---------- rocks ----------
   const rocks = [];
@@ -104,7 +104,7 @@ export function buildScatter(scene) {
     if (s > 1.2) addCollider(x, z, s * 0.8);
   }
   const rockM = new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, roughness: 1 });
-  scene.add(makeInstanced(new THREE.DodecahedronGeometry(1, 0), rockM, rocks, true, (it, c) => c.setHSL(0.09, 0.06, 0.38 + it.g * 0.2)));
+  const rockMesh = makeInstanced(new THREE.DodecahedronGeometry(1, 0), rockM, rocks, true, (it, c) => c.setHSL(0.09, 0.06, 0.38 + it.g * 0.2)); rockMesh.name = 'rocks'; rockMesh.userData.items = rocks; scene.add(rockMesh);
 
   // ---------- flowers ----------
   const flowers = [];
@@ -121,7 +121,7 @@ export function buildScatter(scene) {
   }
   const flowerGeo = mergeGeometries([new THREE.CylinderGeometry(0.03, 0.03, 0.5, 3).translate(0, 0.25, 0).toNonIndexed(), new THREE.OctahedronGeometry(0.16, 0).translate(0, 0.55, 0)]);
   const flowerM = windy(new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true }), 0.12);
-  scene.add(makeInstanced(flowerGeo, flowerM, flowers, false, (it, c) => c.setHex(it.c)));
+  const flowerMesh = makeInstanced(flowerGeo, flowerM, flowers, false, (it, c) => c.setHex(it.c)); flowerMesh.name = 'flowers'; flowerMesh.userData.items = flowers; scene.add(flowerMesh);
 
   // ---------- grass tufts ----------
   const grass = [];
@@ -139,7 +139,7 @@ export function buildScatter(scene) {
   for (let k = 0; k < 3; k++) {
     const g = new THREE.BufferGeometry();
     // both faces written out (front + back) so every blade is lit the same from any side
-    g.setAttribute('position', new THREE.Float32BufferAttribute([-0.11, 0, 0, 0.11, 0, 0, 0.02, 0.5, 0.05, 0.11, 0, 0, -0.11, 0, 0, 0.02, 0.5, 0.05], 3));
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-0.045, 0, 0, 0.045, 0, 0, 0.012, 0.34, 0.03, 0.045, 0, 0, -0.045, 0, 0, 0.012, 0.34, 0.03], 3));
     g.computeVertexNormals();
     g.rotateY(k * Math.PI / 3); g.translate((k - 1) * 0.15, 0, (k % 2) * 0.12);
     blades.push(g);
@@ -147,7 +147,9 @@ export function buildScatter(scene) {
   const grassGeo = mergeGeometries(blades);
   { const nrm = grassGeo.attributes.normal; for (let i = 0; i < nrm.count; i++) nrm.setXYZ(i, 0, 1, 0); }
   // instance colours were not tinting the blades (they rendered pale/white), so bake a grass green into the material
-  const grassM = windy(new THREE.MeshStandardMaterial({ color: 0x3f7d2a, roughness: 1, side: THREE.DoubleSide }), 0.12);
+  // unlit: lit materials flip the normal on back faces, which turned half the blades into near-black shards
+  const grassM = windy(new THREE.MeshBasicMaterial({ color: 0x356e24, side: THREE.DoubleSide }), 0.12);
+  grassM.fog = true;
   const grassMesh = makeInstanced(grassGeo, grassM, grass, false, null);
   grassMesh.userData.items = grass;
   grassMesh.name = 'grass';
@@ -156,12 +158,18 @@ export function buildScatter(scene) {
 }
 
 export function setScatterQuality(high, mobile = false) {
+  mobileScatterCull = mobile;
   for (const it of instanced) {
-    const frac = it.mesh.name === 'grass' ? (mobile ? (high ? 0.06 : 0.025) : (high ? 1 : 0.3)) : (high ? 1 : mobile ? 0.35 : 0.6);
+    // mobile LOW: far fewer grass tufts (budget ~1.2% of 32k, distance-culled to the nearest ones)
+    const frac = it.mesh.name === 'grass' ? (mobile ? (high ? 0.05 : 0.012) : (high ? 1 : 0.3)) : (high ? 1 : mobile ? (high ? 0.35 : 0.22) : 0.6);
     it.mesh.count = Math.floor(it.full * frac);
-    if (it.mesh.name === 'grass') { grassBudget = it.mesh.count; grassRadius = mobile ? (high ? 90 : 55) : (high ? Infinity : 140); lastCull = null; }
+    if (it.mesh.name === 'grass') { grassBudget = it.mesh.count; grassRadius = mobile ? (high ? 80 : 42) : (high ? Infinity : 140); lastCull = null; }
+    else if (it.mesh.userData.items) { it.budget = it.mesh.count; }
   }
+  scatterRadius = mobile ? (high ? 260 : 170) : Infinity;
+  lastScatterCull = null;
 }
+let mobileScatterCull = false, scatterRadius = Infinity, lastScatterCull = null;
 // Distance culling: keep only grass within `radius` of the player, nearest first, capped by the quality budget.
 let grassBudget = Infinity, grassRadius = Infinity, lastCull = null;
 const _m = new THREE.Matrix4();
@@ -179,5 +187,34 @@ export function cullGrass(px, pz, force = false) {
   for (let k = 0; k < n; k++) g.mesh.setMatrixAt(k, g.mesh.userData.mats[near[k][1]]);
   g.mesh.count = n;
   g.mesh.instanceMatrix.needsUpdate = true;
+  cullScatter(px, pz);
 }
 export function updateWind(t) { for (const m of windMaterials) if (m.userData.shader) m.userData.shader.uniforms.uTime.value = t; }
+
+// Mobile: keep only trees, rocks and flowers within `scatterRadius` of the player (nearest first, capped by the quality budget).
+function cullScatter(px, pz) {
+  if (!mobileScatterCull || !isFinite(scatterRadius)) return;
+  if (lastScatterCull && Math.hypot(px - lastScatterCull[0], pz - lastScatterCull[1]) < 6) return;
+  lastScatterCull = [px, pz];
+  const r2 = scatterRadius * scatterRadius;
+  for (const it of instanced) {
+    const mesh = it.mesh;
+    if (mesh.name === 'grass' || !mesh.userData.items) continue;
+    const items = mesh.userData.items;
+    if (!mesh.userData.mats) mesh.userData.mats = items.map((_, i) => { const m = new THREE.Matrix4(); mesh.getMatrixAt(i, m); return m; });
+    const cols = mesh.instanceColor ? items.map((_, i) => { const c = new THREE.Color(); mesh.getColorAt(i, c); return c; }) : null;
+    if (cols && !mesh.userData.cols) mesh.userData.cols = cols;
+    const near = [];
+    for (let i = 0; i < items.length; i++) { const d = (items[i].x - px) ** 2 + (items[i].z - pz) ** 2; if (d < r2) near.push([d, i]); }
+    near.sort((a, b) => a[0] - b[0]);
+    const n = Math.min(near.length, it.budget ?? mesh.count);
+    for (let k = 0; k < n; k++) {
+      const i = near[k][1];
+      mesh.setMatrixAt(k, mesh.userData.mats[i]);
+      if (mesh.userData.cols) mesh.setColorAt(k, mesh.userData.cols[i]);
+    }
+    mesh.count = n;
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }
+}

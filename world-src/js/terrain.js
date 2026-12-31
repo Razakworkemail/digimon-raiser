@@ -109,7 +109,8 @@ export function colourAt(x, z, h, ny, out) {
 }
 
 // ---------- build mesh ----------
-export function buildTerrain() {
+// mobile: draw a coarser mesh (every 2nd grid vertex, 1/4 of the triangles); heights[] stays full-res for walking/placement
+export function buildTerrain(mobile = false) {
   const W = N + 1;
   for (let iz = 0; iz <= N; iz++) for (let ix = 0; ix <= N; ix++)
     heights[iz * W + ix] = heightAt(-HALF + ix * CELL, -HALF + iz * CELL);
@@ -131,15 +132,17 @@ export function buildTerrain() {
       p += 3;
     }
   };
-  for (let iz = 0; iz < N; iz++) for (let ix = 0; ix < N; ix++) {
-    const x0 = -HALF + ix * CELL, x1 = x0 + CELL, z0 = -HALF + iz * CELL, z1 = z0 + CELL;
-    const ha = heights[iz * W + ix], hb = heights[(iz + 1) * W + ix], hc = heights[(iz + 1) * W + ix + 1], hd = heights[iz * W + ix + 1];
+  const S = mobile ? 2 : 1;
+  for (let iz = 0; iz < N; iz += S) for (let ix = 0; ix < N; ix += S) {
+    const jx = Math.min(N, ix + S), jz = Math.min(N, iz + S);
+    const x0 = -HALF + ix * CELL, x1 = -HALF + jx * CELL, z0 = -HALF + iz * CELL, z1 = -HALF + jz * CELL;
+    const ha = heights[iz * W + ix], hb = heights[jz * W + ix], hc = heights[jz * W + jx], hd = heights[iz * W + jx];
     pushTri(x0, z0, x0, z1, x1, z0, ha, hb, hd);
     pushTri(x0, z1, x1, z1, x1, z0, hb, hc, hd);
   }
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('position', new THREE.BufferAttribute(p < pos.length ? pos.slice(0, p) : pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(p < col.length ? col.slice(0, p) : col, 3));
   geo.computeVertexNormals();
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95, metalness: 0 });
   const mesh = new THREE.Mesh(geo, mat);

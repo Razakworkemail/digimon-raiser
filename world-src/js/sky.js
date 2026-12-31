@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { glowMaterials, glowSprites } from './materials.js';
 import { smoothstep } from './noise.js';
+import { softDotTexture } from './terminals.js';
 
 // time: 0 = midnight, 0.25 = sunrise, 0.5 = noon, 0.75 = sunset
 export const sky = { time: 0.38, dayLength: 600, fast: false, night: 0 };
@@ -30,7 +31,7 @@ export function buildSky(scene, renderer) {
     const r = 2400; sp.push(Math.cos(u) * Math.sqrt(1 - v * v) * r, v * r, Math.sin(u) * Math.sqrt(1 - v * v) * r);
   }
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
-  const stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }));
+  const stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, map: softDotTexture(), blending: THREE.AdditiveBlending, transparent: true, opacity: 0, fog: false, depthWrite: false }));
   skyGroup.add(stars);
 
   // clouds: lumpy low-poly blobs drifting across the sky

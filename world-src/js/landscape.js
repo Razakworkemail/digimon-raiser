@@ -198,13 +198,21 @@ function scatter(n, half, rnd, avoid, ground, fn) {
 
 // plant geometries
 function tuftGeo() {
-  const parts = [];
-  for (let i = 0; i < 3; i++) {
-    const p = new THREE.PlaneGeometry(0.5, 0.55, 1, 2);
-    p.translate(0, 0.27, 0); p.rotateY((i / 3) * Math.PI);
-    parts.push(p);
+  // tapered blades (triangle per blade, both faces) instead of full-height crossed quads, which read as dark box shards
+  const pos = [];
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + 0.3, cx = Math.cos(a) * 0.12, cz = Math.sin(a) * 0.12;
+    const dx = Math.cos(a + 1.2) * 0.05, dz = Math.sin(a + 1.2) * 0.05;
+    const h = 0.32 + (i % 3) * 0.06, lean = 0.12;
+    const v = [[cx - dx, 0, cz - dz], [cx + dx, 0, cz + dz], [cx + Math.cos(a) * lean, h, cz + Math.sin(a) * lean]];
+    for (const q of v) pos.push(...q);
+    for (const q of [v[0], v[2], v[1]]) pos.push(...q);
   }
-  return mergeSimple(parts);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  const nor = []; for (let i = 0; i < pos.length / 3; i++) nor.push(0, 1, 0);
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  return g;
 }
 function mergeSimple(geos) {
   // minimal merge of non-indexed-compatible geometries
@@ -544,7 +552,7 @@ export function buildLandscapes({ scene, netTerminals, kingdomGroup, isMobile })
     const olive = bake(tree('olive'));
     root.add(instanced(olive, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true }),
       scatter(Math.round(46 * D), 100, rnd, avoid, g, (x, y, z, r) => ({ x, y, z, s: 0.8 + r() * 0.7, ry: r() * 6 }))));
-    const gm = sway(new THREE.MeshStandardMaterial({ color: 0xb5a552, side: THREE.DoubleSide, roughness: 1 }), 0.12); swayMats.push(gm);
+    const gm = sway(new THREE.MeshBasicMaterial({ color: 0xb5a552, side: THREE.DoubleSide }), 0.12); swayMats.push(gm);
     root.add(instanced(tuftGeo(), gm, scatter(Math.round(900 * D), 104, rnd, (x, z) => Math.hypot(x, z) < 22, g, (x, y, z, r) => ({ x, y, z, s: 0.7 + r() * 0.8, ry: r() * 6 }))));
     const flowerGeo = new THREE.SphereGeometry(0.12, 5, 4);
     root.add(instanced(flowerGeo, new THREE.MeshStandardMaterial({ color: 0xffffff }), scatter(Math.round(260 * D), 100, rnd, avoid, g, (x, y, z, r) => ({ x, y: y + 0.35, z, s: 1, color: [0xfef08a, 0xfda4af, 0xffffff, 0xc4b5fd][Math.floor(r() * 4)] }))));
@@ -581,7 +589,7 @@ export function buildLandscapes({ scene, netTerminals, kingdomGroup, isMobile })
     const cherry = bake(tree('cherry'));
     root.add(instanced(cherry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true }),
       scatter(Math.round(26 * D), 96, rnd, avoid, g, (x, y, z, r) => ({ x, y, z, s: 0.9 + r() * 0.6, ry: r() * 6 }))));
-    const gm = sway(new THREE.MeshStandardMaterial({ color: 0x4d8b5a, side: THREE.DoubleSide }), 0.1); swayMats.push(gm);
+    const gm = sway(new THREE.MeshBasicMaterial({ color: 0x5f9e62, side: THREE.DoubleSide }), 0.1); swayMats.push(gm);
     root.add(instanced(tuftGeo(), gm, scatter(Math.round(600 * D), 104, rnd, (x, z) => Math.hypot(x, z + 32) < 18, g, (x, y, z, r) => ({ x, y, z, s: 0.7 + r() * 0.7, ry: r() * 6 }))));
     // stream + waterfall from a cliff
     const stream = new THREE.Mesh(new THREE.PlaneGeometry(6, 120), waterMaterial(0x7dd3c8, 0x2a7f7a));
@@ -642,7 +650,7 @@ export function buildLandscapes({ scene, netTerminals, kingdomGroup, isMobile })
       egg.userData = { baseY: egg.position.y, phase: i };
       root.add(egg); anim.eggs.push(egg);
     }
-    const gm = sway(new THREE.MeshStandardMaterial({ color: 0x86c95a, side: THREE.DoubleSide }), 0.12); swayMats.push(gm);
+    const gm = sway(new THREE.MeshBasicMaterial({ color: 0x9ad86e, side: THREE.DoubleSide }), 0.12); swayMats.push(gm);
     root.add(instanced(tuftGeo(), gm, scatter(Math.round(300 * D), 100, rnd, (x, z) => !inVillage(x, z), () => 0, (x, y, z, r) => ({ x, y, z, s: 0.6 + r() * 0.6, ry: r() * 6 }))));
     root.add(instanced(new THREE.SphereGeometry(0.14, 5, 4), new THREE.MeshStandardMaterial({ color: 0xffffff }), scatter(Math.round(160 * D), 100, rnd, (x, z) => !inVillage(x, z), () => 0, (x, y, z, r) => ({ x, y: 0.35, z, color: [0xfda4af, 0xfef08a, 0xffffff, 0xc4b5fd][Math.floor(r() * 4)] }))));
     const ff = drifters(Math.round(24 * D), 60, 0xfff7ae, 0.3, 'fireflies'); ff.position.set(48, 0, 46); root.add(ff); anim.drifters.push(ff);

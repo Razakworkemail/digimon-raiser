@@ -209,7 +209,7 @@ export function decorateTerminals(netTerminals, { isMobile = false } = {}) {
       col.position.set(rock.position.x, rock.position.y + 3.2, rock.position.z); root.add(col);
     }
     // golden data obelisks
-    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.4; const cx = Math.cos(a) * 34, cz = Math.sin(a) * 34 - 6; root.add(crystal(cx, gFn(cx, cz), cz, 1.8, 0xf59e0b)); }
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.4; const cx = Math.cos(a) * 34, cz = Math.sin(a) * 34 - 6; root.add(crystal(cx * 1.6, gFn(cx * 1.6, cz * 1.6), cz * 1.6, 0.9, 0xf59e0b)); }
     [[-12, 6, -18, 0.4], [12, 6, -18, -0.4]].forEach(([x, y, z, ry], i) => { const h = holoPanel(x, y + gFn(x, z), z, ry, '#f59e0b', 40 + i, 1.2); root.add(h); anim.holos.push(h); });
     const w = weatherField('motes', low ? 80 : 182, 200, 0xfde68a, 0.32); root.add(w); anim.weather.push(w);
     const s = bitSwarm(low ? 16 : 36, 34, 0xffffff, 4.5); root.add(s); anim.swarms.push(s);

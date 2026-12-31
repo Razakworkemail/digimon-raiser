@@ -40,7 +40,7 @@ window.showToast = toast;
 
 // ---------- Royal Kingdom (existing medieval world inside a toggleable group) ----------
 const kingdomGroup = new THREE.Group();
-kingdomGroup.add(buildTerrain());
+kingdomGroup.add(buildTerrain(isMobile));
 const water = buildWater();
 kingdomGroup.add(water);
 buildWorld(kingdomGroup);
@@ -152,7 +152,7 @@ if (loadingEl) loadingEl.style.display = 'none';
 // ---------- Main Render Loop ----------
 const clock = new THREE.Clock();
 let elapsed = 0;
-renderer.setAnimationLoop(() => {
+renderer.setAnimationLoop(() => { if (window.__freeze) { renderer.render(scene, camera); return; }
   const dt = Math.min(clock.getDelta(), 0.05);
   elapsed += dt;
   player.update(dt);
