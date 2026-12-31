@@ -1,3 +1,4 @@
+import { MODEL_CREDITS, MODEL_CREDITS_NOTICE } from './model-credits.js';
 // Verified Digimon lore for the in-game Kernel Nexus Archive & Host Computer profiles.
 // Sources cited by name: Digimon Story: Time Stranger (11th Hour Gaming Part 1 transcript), Wikimon.
 
@@ -90,3 +91,10 @@ export const HOSTS = {
     ],
   },
 };
+
+LORE_ENTRIES.push({
+  title: '3D Model Credits',
+  source: 'rigmodels.com',
+  body: MODEL_CREDITS_NOTICE + ' ' + MODEL_CREDITS.map((c) => c.name + ': ' + c.source).join(' | '),
+  credits: true,
+});

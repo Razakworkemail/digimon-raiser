@@ -1,20 +1,15 @@
-# Custom GLB Skins (`world/models/`)
+# 3D Digimon Models (world/models/)
 
-By default, every Digimon in the 3D Digital World renders as a camera-facing transparent V-Pet sprite billboard.
+The Digital World prefers a detailed HD GLB, then the voxel GLB, then the sprite billboard if neither model loads.
 
-To give any Digimon (partner, wild species, Royal Knight, or Host) a real 3D `.glb` skin:
+Each entry in manifest.json retains its voxel file and can add a nested hd object:
 
-1. Place your `.glb` file in `world/models/` — for example `world/models/agumon.glb` or `world/models/gallantmon.glb`.
-2. Register it in `world/models/manifest.json`:
-   ```json
-   {
-     "version": 1,
-     "models": {
-       "agumon": { "file": "agumon.glb", "scale": 1.0, "yOffset": 0.0 },
-       "gallantmon": { "file": "gallantmon.glb", "scale": 1.4, "yOffset": 0.0 }
-     }
-   }
-   ```
-3. Commit and push (or refresh locally). The world loads the GLB with Three.js `GLTFLoader` and automatically falls back to the sprite billboard if the file is missing or fails to load.
+    "agumon": { "file": "agumon.glb", "kind": "voxel", "hd": { "file": "hd/agumon.glb", "kind": "hd", "rotationY": 0 } }
 
-**Note:** No third-party fan-made Digimon GLB files are bundled in this repo to avoid copyright/licence issues. You can drop in your own Blender/Meshy/Tripo exports anytime.
+- Each GLB should contain its embedded textures. HD files live in world/models/hd/<species_id>.glb.
+- HD models should be Y-up and face +Z. Set rotationY (radians) to correct a different front direction, or upAxis to "Z" for Z-up files.
+- The loader scales models to the species height and places their feet on the ground. It plays an idle animation when present; otherwise it uses gentle procedural motion.
+- Phones use HD only for the nearest 8 visible Digimon within about 24 m (released beyond 28 m). Other Digimon use voxel figures.
+- See the **3D model credits** section of the main README and the Kernel Nexus Archive for sources.
+
+The **Models** button switches between 3D figures and sprite billboards.

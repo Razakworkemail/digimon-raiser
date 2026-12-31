@@ -11,6 +11,7 @@ import { tryAttachGLB, updateGLBSkins, watchPhoneFPS, setModelMode, getModelMode
 import { initWilds, updateWilds, wilds, nearestWild, defeat, scare, STAGE_HEIGHT, speciesHeight, inPeakZone } from './wild.js';
 import { yggdrasilLines, YGG_QUESTIONS, nextYggQuestion, KNIGHTS, knightLine, partnerQuestion } from './dialogue.js';
 import { LORE_ENTRIES, HOSTS } from './lore.js';
+import { MODEL_CREDITS, MODEL_CREDITS_NOTICE } from './model-credits.js';
 import { DigimonAI, defaultTraitsFor, createSpeechEngine } from '../ai/heart.js';
 import { createWorldSim } from '../ai/world-sim.js';
 import { isFirebaseConfigured, signInWithGoogle, cloudSave, cloudLoad, getFirebaseUser } from './firebase-auth.js';
@@ -618,7 +619,11 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
 
   function openArchiveModal() {
     const d = worldSim.getDecree();
-    const loreHtml = LORE_ENTRIES.map((e) => `<div class="card"><h4>${esc(e.title)}</h4><p>${esc(e.body)}</p><small>Source: ${esc(e.source)}</small></div>`).join('');
+    const loreHtml = LORE_ENTRIES.map((e) => e.credits
+      ? '<div class="card"><h4>' + esc(e.title) + '</h4><p>' + esc(MODEL_CREDITS_NOTICE) + '</p><ul>' +
+        MODEL_CREDITS.map((c) => '<li><a href="' + esc(c.source) + '" target="_blank" rel="noopener noreferrer" style="color:#38bdf8">' + esc(c.name) + ' — RigModels</a></li>').join('') +
+        '</ul></div>'
+      : '<div class="card"><h4>' + esc(e.title) + '</h4><p>' + esc(e.body) + '</p><small>Source: ' + esc(e.source) + '</small></div>').join('');
     const chronHtml = [...worldSim.state.chronicle].reverse().slice(0, 25).map((c) => `<div class="chron-row"><span class="tag">${esc(c.kind)}</span> ${esc(c.text)}</div>`).join('');
     const html = `
       <div class="card" style="border-color:#38bdf8">
@@ -944,7 +949,7 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
       if (act === 'archive') { openArchiveModal(); return; }
       if (act === 'quests') { openQuestLog(); return; }
       if (act === 'amb') { const on = Ambience.toggle(); btn.textContent = on ? 'Ambience: ON' : 'Ambience: OFF'; return; }
-      if (act === 'models') { const m = setModelMode(getModelMode() === '3d' ? 'sprite' : '3d'); btn.textContent = m === '3d' ? 'Models: 3D' : 'Models: Sprites'; toast(m === '3d' ? '3D voxel figures ON' : 'Sprite billboards ON'); return; }
+      if (act === 'models') { const m = setModelMode(getModelMode() === '3d' ? 'sprite' : '3d'); btn.textContent = m === '3d' ? 'Models: 3D' : 'Models: Sprites'; toast(m === '3d' ? '3D figures ON' : 'Sprite billboards ON'); return; }
     if (act === 'quiet') { mem.quiet = !mem.quiet; btn.textContent = mem.quiet ? 'Quiet: ON' : 'Quiet: OFF'; toast(mem.quiet ? 'Partner quiet mode ON' : 'Partner chatter ON'); save(); return; }
       if (act === 'sfx') { const m = SFX.toggle(); btn.textContent = m ? 'SFX: OFF' : 'SFX: ON'; Ambience.syncMute(); return; }
       engine.act(act);
