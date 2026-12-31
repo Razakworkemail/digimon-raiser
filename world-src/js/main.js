@@ -11,6 +11,7 @@ import { buildNetworkTerminals, TERMINAL_META, getTerminalGround } from './termi
 import { createGame } from './digi/game.js';
 import { CASTLE } from './config.js';
 import { decorateTerminals } from './ambience.js';
+import { buildLandscapes } from './landscape.js';
 
 const isMobile = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 document.body.classList.toggle('touch', isMobile);
@@ -54,6 +55,7 @@ sky.dayLength = 1e9;
 // ---------- Network Terminals (Hub, Iliad, Shambala, Dark Area) ----------
 const { terminals: netTerminals, updateTerminals, makeGate } = buildNetworkTerminals(scene);
 const ambience = decorateTerminals(netTerminals, { isMobile });
+const landscapes = buildLandscapes({ scene, netTerminals, kingdomGroup, isMobile });
 // Lighting depth for the network terminals
 const netSun = new THREE.DirectionalLight(0xdbeafe, 1.1);
 netSun.position.set(40, 80, 30);
@@ -165,6 +167,15 @@ renderer.setAnimationLoop(() => {
   } else {
     updateTerminals(dt, elapsed, activeTerminal);
     ambience.update(dt, elapsed, activeTerminal, player.pos);
+  }
+  {
+    const theme = landscapes.update(dt, activeTerminal, player.pos, camera);
+    if (theme && scene.fog) {
+      scene.fog.color.setHex(theme.fog);
+      scene.fog.near = 40;
+      scene.fog.far = isMobile && !high ? Math.min(theme.fogFar, 300) : theme.fogFar;
+      renderer.setClearColor(theme.fog);
+    }
   }
   netSun.visible = activeTerminal !== 'kingdom';
   netRim.visible = activeTerminal !== 'kingdom';
