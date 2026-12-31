@@ -217,10 +217,18 @@ function makeHD(rec, gltf, hd) {
   }
 
   let mixer = null;
-  const idle = (gltf.animations || []).find((a) => /idle|stand|breath|wait|rest/i.test(a.name));
-  if (idle && idle.duration > 0) {
+  let actions = null;
+  const clips = gltf.animations || [];
+  if (clips.length) {
     mixer = new THREE.AnimationMixer(model);
-    mixer.clipAction(idle).play();
+    actions = {};
+    for (const clip of clips) {
+      const key = /walk|run|move/i.test(clip.name) ? 'walk' : /talk|speak/i.test(clip.name) ? 'talk'
+        : /attack|bite|hit/i.test(clip.name) ? 'attack' : /idle|stand|breath|wait|rest/i.test(clip.name) ? 'idle' : clip.name;
+      if (!actions[key]) actions[key] = mixer.clipAction(clip);
+    }
+    const first = actions.idle || actions[Object.keys(actions)[0]];
+    first.play();
     mixer.update(0);
   }
 
@@ -240,7 +248,7 @@ function makeHD(rec, gltf, hd) {
   motion.add(normalized);
   normalized.scale.setScalar(s);
   normalized.position.set(outside ? -center.x * s : 0, -box.min.y * s + (hd.yOffset || 0), outside ? -center.z * s : 0);
-  return { outer, motion, mixer };
+  return { outer, motion, mixer, actions };
 }
 
 function makeVoxel(rec, gltf, entry) {
@@ -252,7 +260,7 @@ function makeVoxel(rec, gltf, entry) {
   clone.position.y = -box.min.y * s + (entry.yOffset || 0);
   clone.name = 'glb-skin';
   clone.userData.species = rec.id;
-  return { outer: clone, motion: null, mixer: null };
+  return { outer: clone, motion: null, mixer: null, actions: null };
 }
 
 function stopMixer(rec) {
@@ -274,6 +282,9 @@ function install(rec, built, hd) {
   rec.skin = built.outer;
   rec.motion = built.motion;
   rec.mixer = built.mixer;
+  rec.actions = built.actions;
+  rec.clip = built.actions ? 'idle' : null;
+  rec.oneShot = null;
   rec.kind = hd ? 'hd' : 'voxel';
   rec.baseY = built.outer.position.y;
   applyMode(rec);
@@ -446,15 +457,94 @@ function updateLOD(playerPos, now) {
 
 // Natural facing: 3D figures turn toward where they walk, face the player while talking nearby,
 // and bob slightly while moving. Sprites keep their billboard behaviour.
-export function updateGLBSkins(dt, camera, playerPos, talking, t) {
-  if (mode !== '3d') return;
+//
+// Motion layer (HD + voxel figures):
+//  - rigged HD models play baked clips (idle / walk / talk / attack) on their skeleton;
+//  - every 3D figure also gets whole-body motion: walk hop + waddle + lean, idle breathing and
+//    look-around, happy hops, attack lunges, flyer hover.
+const FLYERS = new Set(['wingdramon', 'griffomon', 'angewomon', 'coredramon_blue', 'coredramon_green']);
+const motionQueue = []; // { group|null, kind, at }
+let lastTalking = false;
+let listenersReady = false;
+
+function ensureListeners() {
+  if (listenersReady || typeof document === 'undefined') return;
+  listenersReady = true;
+  // Battle overlay buttons: the partner lunges on Attack / Special.
+  document.addEventListener('click', (e) => {
+    const b = e.target && e.target.closest ? e.target.closest('[data-b]') : null;
+    if (!b) return;
+    const k = b.getAttribute('data-b');
+    if (k === 'attack' || k === 'special') motionQueue.push({ group: 'partner', kind: 'attack' });
+  }, true);
+  document.addEventListener('keydown', (e) => {
+    if (e.code === 'Digit1' || e.code === 'Digit3') {
+      const battle = document.getElementById('battle');
+      if (battle && battle.style.display === 'flex') motionQueue.push({ group: 'partner', kind: 'attack' });
+    }
+  }, true);
+}
+
+// Ask a figure (its outer group) to hop happily or lunge. group=null targets every nearby figure.
+export function pulseModel(group, kind = 'happy') {
+  motionQueue.push({ group, kind });
+}
+
+function hasBubble(group) {
+  for (const c of group.children) if (c.userData && c.userData.speechBubble) return true;
+  return false;
+}
+
+function playClip(rec, name, fade = 0.2) {
+  if (!rec.actions || rec.clip === name) return;
+  const next = rec.actions[name] || rec.actions.idle;
+  if (!next) return;
+  const prev = rec.clip ? rec.actions[rec.clip] : null;
+  next.reset();
+  if (name === 'attack') { next.setLoop(THREE.LoopOnce, 1); next.clampWhenFinished = true; }
+  else next.setLoop(THREE.LoopRepeat, Infinity);
+  next.enabled = true;
+  next.setEffectiveWeight(1);
+  next.play();
+  if (prev && prev !== next) prev.crossFadeTo(next, fade, false);
+  rec.clip = name;
+}
+
+export function updateGLBSkins(dt, camera, playerPos, talking, t, partnerGroup = null) {
+  ensureListeners();
+  if (mode !== '3d') { motionQueue.length = 0; lastTalking = talking; return; }
   lodClock += dt;
   if (lodClock >= 0.25) {
     lodClock = 0;
     updateLOD(playerPos, performance.now());
   }
-  const camDir = new THREE.Vector3();
-  camera.getWorldDirection(camDir);
+  // Dialogue just opened: the Digimon being talked to does a happy hop.
+  const talkStarted = talking && !lastTalking;
+  lastTalking = talking;
+  let speaker = null;
+  if (talking) {
+    let bd = 8;
+    for (const rec of attached) {
+      if (!rec.skin || !active(rec)) continue;
+      const gp = rec.group.getWorldPosition(tmpPos);
+      const d = Math.hypot(gp.x - playerPos.x, gp.z - playerPos.z);
+      if (d < bd) { bd = d; speaker = rec; }
+    }
+  }
+  if (talkStarted && speaker) speaker.happyUntil = t + 0.9;
+  // Queued reactions (battle attacks etc.)
+  while (motionQueue.length) {
+    const q = motionQueue.shift();
+    for (const rec of attached) {
+      // The partner is the first figure attached (see updateLOD priority).
+      const match = q.group === 'partner' ? (partnerGroup ? rec.group === partnerGroup : rec === partnerRec) : (!q.group || rec.group === q.group);
+      if (!match) continue;
+      if (q.kind === 'attack') { rec.attackStart = t; if (rec.actions && rec.actions.attack) { rec.oneShot = 'attack'; rec.oneShotUntil = t + 0.62; playClip(rec, 'attack', 0.08); } }
+      else rec.happyUntil = t + 0.9;
+    }
+  }
+
+  const partnerRec = attached.values().next().value;
   for (const rec of attached) {
     const skin = rec.skin;
     if (!skin || !skin.visible || !rec.group.parent) continue;
@@ -463,6 +553,8 @@ export function updateGLBSkins(dt, camera, playerPos, talking, t) {
     const dx = gp.x - last.x, dz = gp.z - last.z;
     const moved = Math.hypot(dx, dz) / Math.max(dt, 1e-3);
     rec.last = gp.clone();
+    // Smoothed speed avoids flicker between walk and idle.
+    rec.speed = (rec.speed || 0) + (moved - (rec.speed || 0)) * Math.min(1, dt * 8);
     const pdx = playerPos.x - gp.x, pdz = playerPos.z - gp.z;
     const pd = Math.hypot(pdx, pdz);
     let target = null;
@@ -476,21 +568,78 @@ export function updateGLBSkins(dt, camera, playerPos, talking, t) {
       skin.rotation.y += diff * Math.min(1, dt * 6);
     }
     rec.facing = skin.rotation.y;
-    const moving = moved > 0.25 && moved < 40;
-    const bob = moving ? Math.abs(Math.sin(t * 7 + rec.phase)) * rec.height * 0.05 : Math.sin(t * 1.6 + rec.phase) * rec.height * 0.012;
-    if (rec.kind === 'hd' && rec.motion) {
-      if (rec.mixer) {
-        rec.mixer.update(dt);
-        skin.position.y = moving ? (rec.baseY || 0) + bob : (rec.baseY || 0);
-      } else {
-        // Procedural idle: gentle lift (never below ground), breathing and a small side-to-side turn.
-        skin.position.y = (rec.baseY || 0) + (moving ? bob : (0.5 + 0.5 * Math.sin(t * 1.8 + rec.phase)) * rec.height * 0.012);
-        const breath = moving ? 0 : Math.sin(t * 2.2 + rec.phase) * 0.008;
-        rec.motion.scale.set(1 - breath * 0.4, 1 + breath, 1 - breath * 0.4);
-        rec.motion.rotation.y = moving || talking ? 0 : Math.sin(t * 0.65 + rec.phase) * 0.14;
-        rec.motion.rotation.z = moving ? Math.sin(t * 7 + rec.phase) * 0.025 : 0;
+
+    const moving = rec.speed > 0.3 && moved < 40;
+    const gait = Math.min(1.6, Math.max(0.45, rec.speed / 2.2)); // stride scales with speed
+    rec.walkPhase = (rec.walkPhase || 0) + dt * 7.5 * gait;
+    const flyer = FLYERS.has(rec.id);
+    const h = rec.height;
+    const isSpeaker = talking && rec === speaker;
+    const speaking = isSpeaker || hasBubble(rec.group);
+    const happy = rec.happyUntil && t < rec.happyUntil ? 1 - (rec.happyUntil - t) / 0.9 : -1;
+    const atk = rec.attackStart !== undefined && t - rec.attackStart < 0.6 ? (t - rec.attackStart) / 0.6 : -1;
+
+    // Whole-body offsets
+    let y = 0, pitch = 0, roll = 0, yaw = 0, sy = 1, sxz = 1, fwd = 0;
+    if (moving) {
+      const ph = rec.walkPhase;
+      y += Math.abs(Math.sin(ph)) * h * (flyer ? 0.05 : 0.075);
+      roll += Math.sin(ph) * (flyer ? 0.05 : 0.09);
+      pitch += 0.07 + Math.sin(ph * 2) * 0.02;
+      const sq = Math.cos(ph * 2) * 0.035;
+      sy += sq; sxz -= sq * 0.5;
+    } else {
+      const b = Math.sin(t * 2.0 + rec.phase);
+      sy += b * 0.018; sxz -= b * 0.008;
+      y += (0.5 + 0.5 * b) * h * 0.008;
+      yaw += Math.sin(t * 0.6 + rec.phase) * (talking ? 0.04 : 0.16); // look around
+      roll += Math.sin(t * 0.9 + rec.phase) * 0.015;
+    }
+    if (flyer) {
+      y += (0.5 + 0.5 * Math.sin(t * 2.6 + rec.phase)) * h * 0.06 + h * 0.03;
+      pitch += Math.sin(t * 2.6 + rec.phase) * 0.04;
+    }
+    if (happy >= 0) {
+      const k = Math.abs(Math.sin(happy * Math.PI * 2));
+      y += k * h * 0.22;
+      sy += k * 0.06; sxz -= k * 0.03;
+    }
+    if (atk >= 0) {
+      const k = Math.sin(atk * Math.PI);
+      fwd += k * h * 0.35;
+      pitch += k * 0.22;
+    }
+    if (speaking && !rec.mixer) {
+      // Unrigged figures: quick nod while talking.
+      pitch += Math.sin(t * 11 + rec.phase) * 0.035;
+    }
+
+    // Rigged models: choose clip
+    if (rec.mixer && rec.actions) {
+      if (rec.oneShot && t >= rec.oneShotUntil) rec.oneShot = null;
+      if (!rec.oneShot) {
+        const want = moving ? 'walk' : (speaking && rec.actions.talk ? 'talk' : 'idle');
+        playClip(rec, want);
       }
-    } else skin.position.y = (rec.baseY || 0) + bob;
+      const act = rec.actions[rec.clip];
+      if (act) act.timeScale = rec.clip === 'walk' ? Math.min(2.2, Math.max(0.6, gait * 1.1)) : 1;
+      rec.mixer.update(dt);
+    }
+
+    const base = rec.baseY || 0;
+    if (rec.motion) {
+      // HD: motion node sits above the orientation/normalisation nodes.
+      rec.motion.position.set(0, y, fwd);
+      rec.motion.rotation.set(pitch, yaw, roll);
+      rec.motion.scale.set(sxz, sy, sxz);
+      skin.position.y = base;
+    } else {
+      // Voxel: animate the skin itself (its local +Z is its front).
+      skin.position.set(Math.sin(skin.rotation.y) * fwd, base + y, Math.cos(skin.rotation.y) * fwd);
+      skin.rotation.x = pitch;
+      skin.rotation.z = roll;
+      skin.scale.set(sxz, sy, sxz);
+    }
   }
 }
 
