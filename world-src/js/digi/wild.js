@@ -127,7 +127,7 @@ export function initWilds(scene, rules, termId, isMobile, speechEngine, onEvent,
     lbl.position.y = h + 0.48;
     g.add(lbl);
 
-    const y = getTerminalGround(termId, pt.x, pt.z);
+    const y = (sid === 'cutemon' ? cuteGround(pt.x, pt.z) : getTerminalGround(termId, pt.x, pt.z));
     g.position.set(pt.x, y, pt.z);
     wildGroup.add(g);
     tryAttachGLB(sid, g, spr, h);
@@ -191,6 +191,11 @@ function featuredPoint(termId, featured, index) {
   };
 }
 
+// The Primary Village floor and its rebirth sanctuary are raised above the terrain.
+function cuteGround(x, z) {
+  const base = getTerminalGround('darkarea', x, z);
+  return Math.hypot(x - 24, z - 18) <= 11.5 ? Math.max(base, 0.355) : Math.max(base, 0.1);
+}
 function setBubble(w, text, secs = 5.5) {
   if (w.bubble) { w.group.remove(w.bubble); w.bubble = null; }
   const b = bubbleSprite(text, 0.56);
@@ -320,7 +325,7 @@ export function updateWilds(dt, playerPos, camera, isNight = false) {
       w.x = Math.max(14, Math.min(40, w.x));
       w.z = Math.max(11, Math.min(34, w.z));
     }
-    const y = getTerminalGround(activeTerminal, w.x, w.z);
+    const y = (w.species === 'cutemon' ? cuteGround(w.x, w.z) : getTerminalGround(activeTerminal, w.x, w.z));
     const hop = w.state === 'scuffle' ? Math.abs(Math.sin(performance.now() * 0.015)) * 0.32 : 0;
     w.group.position.set(w.x, y + hop, w.z);
     faceSprite(w.sprite, w.vx, w.vz, camera);
