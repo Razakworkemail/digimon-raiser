@@ -131,7 +131,15 @@ Digimon © Bandai/Toei. Models from rigmodels.com (ripped game assets; no licenc
 - [Greymon](https://rigmodels.com/model.php?view=Greymon-3d-model__MUDJ6JG18WH271B50N58CVK3Y) (`greymon`) — https://rigmodels.com/model.php?view=Greymon-3d-model__MUDJ6JG18WH271B50N58CVK3Y
 - [Growlmon (Growmon)](https://rigmodels.com/model.php?view=Growlmon-3d-model__D96M5O0EWQKJUJI55PF2ZL730) (`growmon`) — https://rigmodels.com/model.php?view=Growlmon-3d-model__D96M5O0EWQKJUJI55PF2ZL730
 - [ExVeemon (XV-mon)](https://rigmodels.com/model.php?view=ExVeemon-3d-model__I0U6XO10GOLNYACLG6QV9HKTV) (`xv_mon`) — https://rigmodels.com/model.php?view=ExVeemon-3d-model__I0U6XO10GOLNYACLG6QV9HKTV
-- [Palmon](https://rigmodels.com/model.php?view=Palmon-3d-model__L25H6ZIIZA4NEILO43HJ388A0) (`palmon`) — https://rigmodels.com/model.php?view=Palmon-3d-model__L25H6ZIIZA4NEILO43HJ388A0
+- [Palmon](https://rigmodels.com/model.php?view=Palmon-3d-model__IITUGGEKCKZIKDH6UTJ5EX7PJ) (`palmon`) — https://rigmodels.com/model.php?view=Palmon-3d-model__IITUGGEKCKZIKDH6UTJ5EX7PJ
+- [Togemon](https://rigmodels.com/model.php?view=Palmon-3d-model__L25H6ZIIZA4NEILO43HJ388A0) (`togemon`) — https://rigmodels.com/model.php?view=Palmon-3d-model__L25H6ZIIZA4NEILO43HJ388A0
+- [Wingdramon](https://rigmodels.com/model.php?view=Wingdramon-3d-model__SHN5N8G35QNG14WE678D54FKA) (`wingdramon`) — https://rigmodels.com/model.php?view=Wingdramon-3d-model__SHN5N8G35QNG14WE678D54FKA
+- [Coredramon (Blue)](https://rigmodels.com/model.php?view=Coredramon-3d-model__OTFBM4KAPQNQQOBUTVRWGWSOK) (`coredramon_blue`) — https://rigmodels.com/model.php?view=Coredramon-3d-model__OTFBM4KAPQNQQOBUTVRWGWSOK
+- [Coredramon (Green, recolored)](https://rigmodels.com/model.php?view=Coredramon-3d-model__OTFBM4KAPQNQQOBUTVRWGWSOK) (`coredramon_green`) — https://rigmodels.com/model.php?view=Coredramon-3d-model__OTFBM4KAPQNQQOBUTVRWGWSOK
+- [Gryphonmon (Griffomon)](https://rigmodels.com/model.php?view=Gryphonmon-3d-model__F5LBM1T977DMW07OJJ465PDHP) (`griffomon`) — https://rigmodels.com/model.php?view=Gryphonmon-3d-model__F5LBM1T977DMW07OJJ465PDHP
+- [Murmukusmon](https://rigmodels.com/model.php?view=Murmukusmon-3d-model__O0363VIIGPHIZP9FZ8WUWXWSF) (`murmukusmon`) — https://rigmodels.com/model.php?view=Murmukusmon-3d-model__O0363VIIGPHIZP9FZ8WUWXWSF
+- [Cutemon](https://rigmodels.com/model.php?view=Cutemon-3d-model__MJWB7HFCWJYUGSRIFPFINN2U8) (`cutemon`) — https://rigmodels.com/model.php?view=Cutemon-3d-model__MJWB7HFCWJYUGSRIFPFINN2U8
+- [Angewomon](https://rigmodels.com/model.php?view=Angewomon-3d-model__30f066b444d04f59bd2b9b45ceaa126d) (`angewomon`) — https://rigmodels.com/model.php?view=Angewomon-3d-model__30f066b444d04f59bd2b9b45ceaa126d
 
 <!-- 3D-model-credits:end -->
 

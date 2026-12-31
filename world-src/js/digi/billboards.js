@@ -27,6 +27,7 @@ function placeholderCanvas(id) {
 }
 
 export function spriteURL(id) {
+  if (id === 'cutemon') return '../world/models/hd/cutemon.png';
   if (ASSETS.sprites && ASSETS.sprites[id]) return ASSETS.sprites[id];
   if (typeof window !== 'undefined' && window.location && window.location.protocol !== 'file:') {
     return '../sprites-png/' + encodeURIComponent(id) + '.png';

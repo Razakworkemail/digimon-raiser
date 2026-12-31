@@ -100,18 +100,20 @@ export function initWilds(scene, rules, termId, isMobile, speechEngine, onEvent,
   const anchors = [];
   for (let a = 0; a < 4; a++) anchors.push(spawnPoint(termId));
 
-  for (let i = 0; i < count; i++) {
+  const residents = FEATURED_WILDS[termId] || [];
+  for (let i = 0; i < count + residents.length; i++) {
     const usePref = rnd() < 0.8 || !fallback.length;
     const pool = usePref ? preferred : fallback;
-    const sid = pool[Math.floor(rnd() * pool.length)] || allPool[0];
-    const spec = rules.species[sid];
+    const featured = i >= count ? residents[i - count] : null;
+    const sid = featured ? featured.id : (pool[Math.floor(rnd() * pool.length)] || allPool[0]);
+    const spec = EXTRA_WILDS[sid] || rules.species[sid];
     if (!spec) continue;
 
     const anchor = anchors[i % anchors.length];
-    const pt = i % 3 === 0 ? spawnPoint(termId) : {
+    const pt = featured ? featuredPoint(termId, featured, i - count) : (i % 3 === 0 ? spawnPoint(termId) : {
       x: anchor.x + (rnd() - 0.5) * 26,
       z: anchor.z + (rnd() - 0.5) * 26,
-    };
+    });
     const h = speciesHeight(sid, spec.stage);
     const g = new THREE.Group();
     const spr = makeDigiSprite(sid, h);
@@ -156,8 +158,37 @@ export function initWilds(scene, rules, termId, isMobile, speechEngine, onEvent,
       respawn: 0,
       dataLoaded: 0,
       peak: inPeakZone(pt.x, pt.z),
+      featured: !!featured,
     });
   }
+}
+
+
+// Additional wild-only species; the original 348-species raising roster is unchanged.
+export const EXTRA_WILDS = {
+  // Cutemon: Child, Vaccine, Virus Busters (Wikimon). Stats are game estimates.
+  cutemon: { name: 'Cutemon', stage: 'child', version: 0, attribute: 'Vaccine', field: 'Virus Busters',
+    power: 22, hp: 80, ageToEvolve: 45, evolutions: [], statsEstimated: true },
+};
+
+// Ensure visitors can meet some of the detailed models near each terminal entrance.
+const FEATURED_WILDS = {
+  hub: [{ id: 'agumon' }, { id: 'gabumon' }, { id: 'palmon' }],
+  kingdom: [{ id: 'greymon' }, { id: 'coredramon_blue' }, { id: 'coredramon_green' }, { id: 'wingdramon' }],
+  iliad: [{ id: 'griffomon' }],
+  shambala: [{ id: 'growmon' }, { id: 'xv_mon' }],
+  darkarea: [{ id: 'murmukusmon', x: -8, z: 12 }, { id: 'cutemon', x: 27, z: 18 }],
+};
+function featuredPoint(termId, featured, index) {
+  if (featured.x !== undefined) return { x: featured.x, z: featured.z };
+  const sp = TERMINAL_META[termId].spawn;
+  const yaw = sp.yaw || 0;
+  const side = (index - ((FEATURED_WILDS[termId].length - 1) / 2)) * 5.5;
+  const ahead = 13 + (index % 2) * 3;
+  return {
+    x: sp.x - Math.sin(yaw) * ahead + Math.cos(yaw) * side,
+    z: sp.z - Math.cos(yaw) * ahead - Math.sin(yaw) * side,
+  };
 }
 
 function setBubble(w, text, secs = 5.5) {
@@ -208,7 +239,7 @@ export function updateWilds(dt, playerPos, camera, isNight = false) {
     if (w.respawn > 0) {
       w.respawn -= dt;
       if (w.respawn <= 0) {
-        const pt = spawnPoint(activeTerminal);
+        const pt = w.featured ? { x: w.homeX, z: w.homeZ } : spawnPoint(activeTerminal);
         w.x = pt.x; w.z = pt.z; w.group.visible = true; w.state = 'wander';
       }
       continue;
@@ -239,7 +270,7 @@ export function updateWilds(dt, playerPos, camera, isNight = false) {
         const near = wilds.find((o) => o !== w && o.respawn <= 0 && Math.hypot(o.x - w.x, o.z - w.z) < 11);
         if (near && rnd() < 0.28) {
           const sameField = near.spec.field === w.spec.field;
-          if (!sameField && (w.ai.traits.aggression > 0.5 || rnd() < 0.35) && activeTerminal !== 'hub') {
+          if (!sameField && w.species !== 'cutemon' && near.species !== 'cutemon' && (w.ai.traits.aggression > 0.5 || rnd() < 0.35) && activeTerminal !== 'hub') {
             w.state = 'scuffle';
             w.target = near;
             w.timer = 2.6;
@@ -285,6 +316,10 @@ export function updateWilds(dt, playerPos, camera, isNight = false) {
 
     w.x = Math.max(-lim, Math.min(lim, w.x + w.vx * dt));
     w.z = Math.max(-lim, Math.min(lim, w.z + w.vz * dt));
+    if (w.species === 'cutemon') {
+      w.x = Math.max(14, Math.min(40, w.x));
+      w.z = Math.max(11, Math.min(34, w.z));
+    }
     const y = getTerminalGround(activeTerminal, w.x, w.z);
     const hop = w.state === 'scuffle' ? Math.abs(Math.sin(performance.now() * 0.015)) * 0.32 : 0;
     w.group.position.set(w.x, y + hop, w.z);
