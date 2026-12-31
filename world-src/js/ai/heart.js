@@ -1,6 +1,8 @@
 // AI Heart for every Digimon: faithful JS port of RG's DigimonAI Python class
 // + 3 speech backends: Procedural Heart Speech (always works), WebLLM (WebGPU opt-in), Local Ollama.
 
+import { conversationReply, parseChat, fallbackChat } from './conversation.js';
+
 const clamp01 = (v) => Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0.5));
 const pick = (arr, rnd = Math.random) => arr[Math.floor(rnd() * arr.length)];
 
@@ -140,6 +142,73 @@ Respond in character as ${this.name}. Speak naturally in first person. Keep it s
   }
 }
 
+export const CHAT_TIMEOUT_MS = 2500;
+
+function withTimeout(promise, ms) {
+  let timer;
+  return Promise.race([
+    Promise.resolve(promise),
+    new Promise((resolve) => { timer = setTimeout(() => resolve(''), ms); }),
+  ]).catch(() => '').finally(() => clearTimeout(timer));
+}
+
+// Direct typed conversation. Always returns and remembers a non-empty reply.
+export async function chatWithHeart(ai, message, speech, ctx = {}) {
+  const msg = String(message ?? '').trim();
+  const tamer = ctx.tamer || 'RG';
+  let reply = '';
+  let intent = 'chat';
+  let procedural = null;
+  const getProcedural = () => {
+    if (!procedural) {
+      try { procedural = conversationReply(ai, msg, ctx); }
+      catch { procedural = { intent: 'error', text: fallbackChat(ai) }; }
+    }
+    return procedural;
+  };
+  try {
+    const sit = `Tamer ${tamer} said: ${JSON.stringify(msg)}.${ctx.voice ? ` (Your bond voice is ${ctx.voice}.)` : ''}${ctx.gossip ? ' You heard gossip: ' + ctx.gossip : ''}`;
+    if (speech && speech.cfg && speech.cfg.mode !== 'procedural') {
+      const extra = [
+        ctx.location ? `Current location: ${ctx.location}.` : '',
+        ai.id === 'npc_mirei' ? 'You are Mirei Mikagura, a calm and observant human researcher.' : '',
+        ...(ctx.answers || []).slice(-5).map((a) => `Previous answer by the Tamer to "${a.question}": "${a.answer}".`),
+      ].filter(Boolean).join(' ');
+      const prompt = ai.buildPrompt(sit) + (extra ? '\n' + extra : '') + '\nAnswer the Tamer\'s actual message directly.';
+      const out = await withTimeout(speech.generate(prompt, ai, sit, { priority: true, chatContext: ctx, timeoutMs: CHAT_TIMEOUT_MS }), CHAT_TIMEOUT_MS);
+      if (typeof out === 'string') reply = out.trim();
+    }
+    if (!reply) {
+      const p = getProcedural();
+      reply = p.text;
+      intent = p.intent;
+    } else {
+      // Classify without changing the generated reply, so memory questions remain recognisable.
+      intent = getProcedural().intent;
+    }
+  } catch {
+    try { const p = getProcedural(); reply = p.text; intent = p.intent; } catch {}
+  }
+  if (!reply || !String(reply).trim()) reply = fallbackChat(ai);
+  try {
+    ai.updateRelationship('tamer', tamer, 0.02, 'chat');
+  } catch {}
+  try {
+    ai.memory.push({
+      event: `Tamer ${tamer} said: "${msg}" — I replied: "${reply}"`,
+      situation: 'tamer chat',
+      at: Date.now(),
+      chat: { user: msg, reply, kind: intent },
+    });
+    while (ai.memory.length > 100) {
+      // Prefer forgetting routine ambient chatter before the Tamer's own words.
+      const i = ai.memory.findIndex((m, idx) => idx < ai.memory.length - 1 && !m.chat);
+      ai.memory.splice(i >= 0 ? i : 0, 1);
+    }
+  } catch {}
+  return reply;
+}
+
 // --- Procedural Heart Speech (always works, including phones) ---
 export function proceduralReply(ai, situation = '', rnd = Math.random) {
   const s = (situation || '').toLowerCase();
@@ -149,7 +218,11 @@ export function proceduralReply(ai, situation = '', rnd = Math.random) {
   const lastMem = [...ai.memory].reverse().find((m) => !m.event.startsWith('Spoke:'));
   const memRef = lastMem ? ` I still remember: ${lastMem.event.replace(/\.$/, '')}.` : '';
 
-  // Direct player chat detection
+  // Direct player chat detection, including "Tamer RG said: ..."
+  const directMessage = parseChat(situation);
+  if (directMessage !== null) return conversationReply(ai, directMessage, {}, rnd).text;
+
+  // Legacy direct player chat detection
   if (s.includes('tamer asked:') || s.includes('tamer said:')) {
     const q = s.split(/tamer (?:asked|said):/i)[1] || '';
     if (/who are you|name|yourself/i.test(q)) {
@@ -265,6 +338,7 @@ export function createSpeechEngine() {
   let webllmLoading = false;
   let lastCallAt = 0;
   const cache = new Map();
+  const unavailableUntil = {};
 
   function hasWebGPU() {
     return typeof navigator !== 'undefined' && !!navigator.gpu;
@@ -295,8 +369,37 @@ export function createSpeechEngine() {
     return (data.models || []).map((m) => m.name);
   }
 
-  async function generate(prompt, ai, situation, { priority = false } = {}) {
+  async function generate(prompt, ai, situation, options = {}) {
+    const { priority = false, chatContext = null } = options;
+    const fallback = () => {
+      try {
+        if (chatContext && chatContext.message != null) return conversationReply(ai, chatContext.message, chatContext).text;
+        return proceduralReply(ai, situation);
+      } catch {
+        return fallbackChat(ai);
+      }
+    };
+    if (cfg.mode === 'procedural') {
+      try { return await generateNow(prompt, ai, situation, options) || fallback(); }
+      catch { return fallback(); }
+    }
+    const backend = cfg.mode + '|' + (cfg.mode === 'ollama' ? cfg.ollamaUrl + '|' + cfg.ollamaModel : cfg.webllmModel);
+    if ((unavailableUntil[backend] || 0) > Date.now()) return fallback();
+    const ctrl = new AbortController();
+    const limit = options.timeoutMs || CHAT_TIMEOUT_MS;
+    try {
+      const out = await withTimeout(generateNow(prompt, ai, situation, { ...options, signal: ctrl.signal }), limit);
+      if (typeof out === 'string' && out.trim()) return out.trim();
+    } catch {}
+    ctrl.abort();
+    unavailableUntil[backend] = Date.now() + 15000; // retry the selected model after a short pause
+    return fallback();
+  }
+
+  async function generateNow(prompt, ai, situation, { priority = false, signal = null } = {}) {
     const key = ai.id + '|' + situation.slice(0, 80);
+    // Procedural speech depends on current memories, so generate it fresh.
+    if (cfg.mode === 'procedural') return proceduralReply(ai, situation);
     if (!priority && cache.has(key)) return cache.get(key);
 
     // Rate-limit heavy LLM backends for ambient chatter
@@ -309,7 +412,11 @@ export function createSpeechEngine() {
       lastCallAt = now;
       const url = cfg.ollamaUrl.replace(/\/+$/, '') + '/api/generate';
       const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 12000);
+      const t = setTimeout(() => ctrl.abort(), CHAT_TIMEOUT_MS);
+      if (signal) {
+        if (signal.aborted) ctrl.abort();
+        else signal.addEventListener('abort', () => ctrl.abort(), { once: true });
+      }
       try {
         const res = await fetch(url, {
           method: 'POST',
@@ -325,7 +432,7 @@ export function createSpeechEngine() {
       } catch {
         clearTimeout(t);
       }
-      return proceduralReply(ai, situation);
+      return '';
     }
 
     if (cfg.mode === 'webllm' && webllmEngine) {
@@ -339,7 +446,7 @@ export function createSpeechEngine() {
         const text = (out.choices?.[0]?.message?.content || '').trim().replace(/^["']|["']$/g, '');
         if (text) { cache.set(key, text); if (cache.size > 80) cache.delete(cache.keys().next().value); return text; }
       } catch {}
-      return proceduralReply(ai, situation);
+      return '';
     }
 
     return proceduralReply(ai, situation);

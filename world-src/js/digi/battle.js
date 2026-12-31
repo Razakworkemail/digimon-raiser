@@ -29,6 +29,8 @@ export function createBattleUI({ $, SFX, onFinish }) {
 
   addEventListener('keydown', (e) => {
     if (!B || B.over) return;
+    const t = e.target || document.activeElement;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
     const map = { Digit1: 'attack', Digit2: 'guard', Digit3: 'special', Digit4: 'dodge' };
     if (map[e.code]) { e.preventDefault(); act(map[e.code]); }
   });

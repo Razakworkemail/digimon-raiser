@@ -247,6 +247,8 @@ export function createStory(ctx) {
   $c('.skip').onclick = (e) => { e.stopPropagation(); if (!playing) return; for (const ln of playing.lines.slice(playing.i + 1)) {} endScene(true); };
   if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('keydown', (e) => {
     if (!playing) return;
+    const t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
     if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); advance(); }
   });
 

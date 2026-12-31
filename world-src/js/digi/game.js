@@ -12,7 +12,8 @@ import { initWilds, updateWilds, wilds, nearestWild, defeat, scare, STAGE_HEIGHT
 import { yggdrasilLines, YGG_QUESTIONS, nextYggQuestion, KNIGHTS, knightLine, partnerQuestion } from './dialogue.js';
 import { LORE_ENTRIES, HOSTS } from './lore.js';
 import { MODEL_CREDITS, MODEL_CREDITS_NOTICE } from './model-credits.js';
-import { DigimonAI, defaultTraitsFor, createSpeechEngine } from '../ai/heart.js';
+import { DigimonAI, defaultTraitsFor, createSpeechEngine, chatWithHeart } from '../ai/heart.js';
+import { fallbackChat } from '../ai/conversation.js';
 import { createWorldSim } from '../ai/world-sim.js';
 import { isFirebaseConfigured, signInWithGoogle, cloudSave, cloudLoad, getFirebaseUser } from './firebase-auth.js';
 import { SFX } from './sound.js';
@@ -20,6 +21,7 @@ import { Ambience } from './ambience-audio.js';
 import { createQuestLog, QUESTS } from './quests.js';
 import { createBattleUI } from './battle.js';
 import { createStory } from './story.js';
+import { CHAPTERS as STORY_CHAPTERS, STORY_TITLE } from './story-data.js';
 
 const SAVE_KEY = 'digimon-world-save-v1';
 const $ = (id) => document.getElementById(id);
@@ -356,11 +358,13 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
 
   // --- Dialogue Modal with Live AI Heart Chat ---
   let dlgOpen = false, currentTalkAI = null;
+  let dlgSession = 0, dlgTurn = 0;
+  const chatQueues = new WeakMap();
   let interactBlockedUntil = 0;
   let talkAnchor = null;
   function closeDialog() {
     if (!dlgOpen && $('dialog').style.display !== 'flex') return;
-    dlgOpen = false; currentTalkAI = null; talkAnchor = null;
+    dlgOpen = false; currentTalkAI = null; talkAnchor = null; dlgSession++;
     $('dialog').style.display = 'none';
     const ci = $('dlgChatInput');
     if (ci) { ci.value = ''; ci.blur(); }
@@ -404,7 +408,10 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
       end.onclick = () => closeDialog();
       btns.appendChild(end);
     }
+    dlgSession++;
+    const session = dlgSession;
     const chatRow = $('dlgChatRow');
+    if ($('dlgChatUser')) { $('dlgChatUser').textContent = ''; $('dlgChatUser').style.display = 'none'; }
     if (chatRow) {
       chatRow.style.display = ai ? 'flex' : 'none';
       const inp = $('dlgChatInput'), sendBtn = $('dlgChatSend');
@@ -412,24 +419,124 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
       if (sendBtn && ai) {
         const doSend = async () => {
           const msg = (inp.value || '').trim();
-          if (!msg) return;
+          if (!msg || session !== dlgSession) return;
           inp.value = '';
           $('dlgText').textContent = '…thinking (Digicore humming)…';
-          ai.nudgeFeelings({ loneliness: -0.15, curiosity: 0.1, joy: 0.08 });
-          const voiceNote = ai === partnerAI ? ` (Your bond voice is ${worldSim.partnerVoiceStyle(ai)}.)` : '';
-          const gossip = Math.random() < 0.35 ? worldSim.randomGossipLine(ai.name) : null;
-          const sit = `Tamer ${mem.tamerName} said: "${msg}".${voiceNote}${gossip ? ' You heard gossip: ' + gossip : ''}`;
-          const reply = await ai.speak(sit, (p, a, s) => speech.generate(p, a, s, { priority: true }));
-          SFX.chat();
-          $('dlgText').textContent = reply;
-          if (onChat) onChat(msg, reply);
-          save();
+          let userLine = $('dlgChatUser');
+          if (!userLine && $('dlgText').parentNode && $('dlgText').parentNode.insertBefore) {
+            userLine = document.createElement('div');
+            userLine.id = 'dlgChatUser';
+            userLine.style.cssText = 'font-size:13px;line-height:1.4;margin:8px 0 0;color:#fcd34d;overflow-wrap:anywhere;';
+            $('dlgText').parentNode.insertBefore(userLine, $('dlgText'));
+          }
+          if (userLine) { userLine.textContent = (mem.tamerName || 'You') + ': ' + msg; userLine.style.display = 'block'; }
+          const turn = ++dlgTurn;
+
+          const process = async () => {
+            let reply = '';
+            try {
+              try { ai.nudgeFeelings({ loneliness: -0.15, curiosity: 0.1, joy: 0.08 }); } catch {}
+              let ctx = { message: msg, tamer: mem.tamerName || 'RG' };
+              try { ctx = chatContextFor(ai, msg); } catch {}
+              const minimum = new Promise((resolve) => setTimeout(resolve, 400));
+              [reply] = await Promise.all([chatWithHeart(ai, msg, speech, ctx), minimum]);
+            } catch {
+              reply = fallbackChat(ai);
+            }
+            if (typeof reply !== 'string' || !reply.trim()) reply = fallbackChat(ai);
+            if (dlgOpen && session === dlgSession && (turn === dlgTurn)) $('dlgText').textContent = reply;
+            try { SFX.chat(); } catch {}
+            try { if (onChat) onChat(msg, reply); } catch {}
+            try { save(); } catch {}
+          };
+          const previous = chatQueues.get(ai) || Promise.resolve();
+          const next = previous.then(process, process);
+          chatQueues.set(ai, next);
+          await next;
+          if (chatQueues.get(ai) === next) chatQueues.delete(ai);
         };
+        sendBtn.type = 'button';
         sendBtn.onclick = doSend;
-        inp.onkeydown = (e) => { if (e.key === 'Enter') doSend(); };
+        inp.onkeydown = (e) => {
+          if (e.key === 'Escape' || e.code === 'Escape') return;
+          e.stopPropagation();
+          if ((e.key === 'Enter' || e.code === 'Enter' || e.code === 'NumpadEnter') && !e.isComposing && e.keyCode !== 229) {
+            e.preventDefault();
+            if (!e.repeat) doSend();
+          }
+        };
+        inp.onkeyup = (e) => { if (e.key !== 'Escape') e.stopPropagation(); };
+        inp.onfocus = () => { if (input.keys) for (const k of Object.keys(input.keys)) input.keys[k] = false; };
+      } else {
+        if (sendBtn) sendBtn.onclick = null;
+        if (inp) inp.onkeydown = null;
       }
     }
     $('dialog').style.display = 'flex';
+  }
+
+  function chatContextFor(ai, message) {
+    const answers = [];
+    const saved = mem.answers || {};
+    for (const h of Object.values(HOSTS)) {
+      for (const q of h.questions || []) {
+        const a = saved[q.id];
+        if (a === undefined || a === null || a === '') continue;
+        const label = typeof a === 'number' ? q.opts[a]?.t : a;
+        if (label) answers.push({ question: q.q, answer: String(label), asker: h.name, own: ai === hostAIs[h.id] });
+      }
+    }
+    for (const q of YGG_QUESTIONS) {
+      const a = saved[q.id];
+      if (a === undefined || a === null || a === '') continue;
+      const label = typeof a === 'number' ? q.answers[a]?.t : a;
+      if (label) answers.push({ question: q.text, answer: String(label), asker: 'Yggdrasil', own: ai === hostAIs.yggdrasil });
+    }
+    const own = answers.filter((a) => a.own);
+    const st = engine.getStatus();
+    let spec = null;
+    if (ai === partnerAI) spec = rules.species[st.species];
+    else {
+      const w = wilds.find((item) => item.ai === ai);
+      if (w) spec = w.spec;
+      else if (rules.species[ai.id]) spec = rules.species[ai.id];
+    }
+    const evolutions = ((spec && spec.evolutions) || []).map((ev) => rules.species[ev.to]?.name || ev.name).filter(Boolean);
+    const activeQuests = Object.keys(quests.state.active || {})
+      .map((id) => QUESTS.find((q) => q.id === id))
+      .filter(Boolean)
+      .map((q) => ({ title: q.title, desc: q.desc }));
+    let storyText = null;
+    if (story) {
+      const ss = story.state;
+      let premise = `${STORY_TITLE}: Digi-Eggs have stopped arriving at Primary Village because something in the Dark Area deletes scattered Digicores before they can be reborn.`;
+      if (ai.id === 'king_drasil') premise += ' I believe we should quarantine the Dark Area to contain the corruption.';
+      else if (ai.id === 'homeros') premise += ' I believe we must act before more Digimon are lost.';
+      else if (ai.id === 'kunlun') premise += ' I believe the darkness should be healed, not simply destroyed.';
+      else if (ai.id === 'yggdrasil') premise += ' You must listen to each host and choose with your own heart.';
+      else if (ai.id === 'npc_mirei') premise += ' I have seen signs like this before, but there are things I am not yet ready to tell you.';
+      else premise += ' The hosts disagree about how to stop it, and your partner will need you.';
+      if (ss.done) storyText = `We completed ${STORY_TITLE}: the Null Echo was overcome, and Digi-Eggs are arriving at Primary Village again.`;
+      else {
+        const ch = STORY_CHAPTERS.find((c) => c.id === ss.chapter) || STORY_CHAPTERS[STORY_CHAPTERS.length - 1];
+        const step = ss.started ? ch.steps[ss.step] : STORY_CHAPTERS[0].steps[0];
+        storyText = premise + (step ? ` Next step: ${step.text}` : '') + ' You can review your progress in the Story Journal.';
+      }
+    }
+    let gossip = null;
+    try { gossip = Math.random() < 0.35 ? worldSim.randomGossipLine(ai.name) : null; } catch {}
+    return {
+      message,
+      tamer: mem.tamerName || 'RG',
+      location: TERMINAL_META[currentTerminal]?.name || 'the Digital World',
+      answers: own.length ? own : answers,
+      evolutions,
+      quests: activeQuests,
+      story: storyText,
+      hunger: ai === partnerAI ? st.hunger : null,
+      voice: ai === partnerAI ? worldSim.partnerVoiceStyle(ai) : '',
+      gossip,
+    };
   }
 
   function talkToHost(hostId) {
@@ -478,12 +585,12 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
       buttons.push({
         t: 'Hear her question',
         fn: () => openDialog({
-          name: 'Yggdrasil', portrait: ASSETS.yggdrasil, text: q.q, ai: hostAIs.yggdrasil,
-          buttons: q.opts.map((o) => ({
+          name: 'Yggdrasil', portrait: ASSETS.yggdrasil, text: q.text, ai: hostAIs.yggdrasil,
+          buttons: q.answers.map((o, index) => ({
             t: o.t,
             fn: () => {
-              mem.answers[q.id] = o.t;
-              engine.act('adjustBond', { amount: o.bond || 5 });
+              mem.answers[q.id] = index;
+              engine.act('adjustBond', { amount: o.bond || 0 });
               worldSim.state.reputation.kindness += 2;
               openDialog({ name: 'Yggdrasil', portrait: ASSETS.yggdrasil, text: o.reply, ai: hostAIs.yggdrasil, buttons: [{ t: 'Understood', fn: closeDialog }] });
               save();
@@ -1203,6 +1310,7 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
     openStatusModal,
     closeDialog,
     closeTopUI,
+    chatTest: { talkToHost, talkToYggdrasil, get hosts() { return hostAIs; }, mirei: mireiAI, ange: mireiAngeAI, lady: mireiLadyAI, knights: () => knightAIs },
     startWorldForTest: () => { loggedIn = true; input.enabled = true; enterTerminal('hub', true); },
     get story() { return story; },
   };

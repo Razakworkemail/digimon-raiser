@@ -6,7 +6,7 @@ export function createInput(canvas) {
     jump: false, run: false, enabled: true, pointerLocked: false,
     onInteract: null, onKey: null,
   };
-  const typing = (e) => e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA');
+  const typing = (e) => [e.target, typeof document !== 'undefined' ? document.activeElement : null].some((t) => t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable));
 
   addEventListener('keydown', (e) => {
     if (e.code === 'Escape') { // Escape always reaches the game, even while the chat box has focus
@@ -14,7 +14,7 @@ export function createInput(canvas) {
       if (!e.repeat && inp.onKey) inp.onKey('Escape');
       return;
     }
-    if (typing(e)) return;
+    if (typing(e)) { for (const k in keys) keys[k] = false; return; }
     keys[e.code] = true;
     if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) inp.jump = true; }
     if (!e.repeat && e.code === 'KeyE' && inp.onInteract) inp.onInteract();

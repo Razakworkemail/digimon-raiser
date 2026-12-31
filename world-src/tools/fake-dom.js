@@ -18,7 +18,7 @@ function el(tag) {
 }
 // buttons with data-act / data-train from the real template
 const fs = await import('node:fs');
-const tpl = fs.readFileSync('/workspace/digimon-raiser/world-src/template.html', 'utf8');
+const tpl = fs.readFileSync(process.env.DIGIMON_WORLD_TEMPLATE, 'utf8');
 const actButtons = [...tpl.matchAll(/data-act="(\w+)"/g)].map((m) => { const b = el('button'); b.dataset.act = m[1]; return b; });
 const trainButtons = [...tpl.matchAll(/data-train="(\w+)"/g)].map((m) => { const b = el('button'); b.dataset.train = m[1]; return b; });
 globalThis.document = {
