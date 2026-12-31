@@ -1,73 +1,105 @@
-# Digimon Raiser (2D prototype)
+# Digimon Digital World — Multi-Terminal 3D Universe & 2D V-Pet Raiser
 
-Private prototype for RG. Nothing here is on GitHub.
+Live links (GitHub Pages):
+- **3D Multi-Terminal Digital World (First-Person POV):** https://razakworkemail.github.io/digimon-raiser/world/
+  - Direct terminal URLs: `?t=hub`, `?t=kingdom`, `?t=iliad`, `?t=shambala`, `?t=darkarea`
+- **2D V-Pet Raiser:** https://razakworkemail.github.io/digimon-raiser/
 
-## Files
-- `digimon-raiser.html` is the game. Double-click it to play offline. It works on a phone too. The rules and the engine are embedded inside it.
-- `engine.js` is the game logic: rules, evolution, care, bond, stats, battles, DNA, save/load and time. It has no DOM code, so the planned 3D world can reuse it.
-- `rules.json` holds all the tunable data: species, stages, evolutions, care, bond, death, battle and time.
-- `src/` has build helpers. `build-rules.js` regenerates `rules.json`, and `build-html.js` rebuilds the HTML from `src/template.html`, `engine.js` and `rules.json`. After editing `rules.json` or `engine.js`, run `node src/build-html.js` to update the embedded copies. `logic-check.js` and `sim.js` are quick Node sanity checks.
+---
 
-## Engine API (for the future 3D world)
-```js
-const engine = DigimonEngine.createEngine(rules, { rng });  // rules = parsed rules.json
-engine.newGame("botamon" | "punimon", nowMs?)
-engine.act(name, payload)        // feedMeat, feedVitamin, train {stat}, clean, lights, medicine,
-                                // praise, scold, play, battle, setPartner {species}, storeSelfAsPartner,
-                                // clearPartner, dna   -> { ok, message, ... }
-engine.syncTime(nowMs?)         // advance by real elapsed time x speed (catch-up capped)
-engine.advanceGameMinutes(n)    // advance directly in game minutes
-engine.setSpeed(multiplier)     // game minutes per real minute: 1, 60, 300
-engine.getStatus()              // display-ready snapshot (hearts, bond, stats, warnings, partner...)
-engine.getState()               // raw state copy
-engine.possibleEvolutions()     // each option with requirements and met/unmet flags
-engine.possibleDna()
-engine.serialize() / engine.load(json)
-engine.drainEvents()            // queued events: hatch, evolve, death, warning, call, battle, train...
-engine.on(listener)             // event callback
+## Terminals & Host Computers
+
+All 5 terminals share the same `github.io` origin and `localStorage` save (`digimon-world-save-v1`), so your partner, bond, memories, Data Load, and Chronicle travel with you through glowing Data-Packet Terminal Gates (or the top terminal switcher):
+
+1. **Kernel Nexus (`?t=hub`)** — Central network data-space with server monoliths, rising code-stream particles, wireframe grid, **Lore Archive & Chronicle Kiosk**, **Mirei Mikagura** (Threshold Theater) with her partners **Angewomon** & **LadyDevimon**, and **Supreme Host: King Drasil_7D6** (Yggdrasil System).
+2. **Royal Kingdom (`?t=kingdom`)** — Medieval training terrain, castle, villages, and Dragon Peaks (1.5× danger). **Host: Yggdrasil** at the castle keep, guarded by the **Royal Knights** (**Gallantmon**, **Alphamon**, **Magnamon**).
+3. **Digital World: Iliad (`?t=iliad`)** — Sunlit marble-and-gold data acropolis. **Host: Homeros** (Host Computer of Iliad, guardian of the Olympos XII).
+4. **Digital World: Shambala (`?t=shambala`)** — Misty jade cyber-peaks, digital torii, and pagoda server towers. **Host: Kunlun** (Host Computer of Shambala, commander of the Tentei Hachibushu).
+5. **Dark Area & Primary Village (`?t=darkarea`)** — High-danger corrupted Virus/Nightmare sector (1.55× danger, 1.65× Data Load) paired with **Primary Village (Village of Beginnings)**, where scattered Digicore data reconfigures into a reborn Digi-Egg carrying a memory echo of its past life.
+
+---
+
+## 348 Free V-Pet Digimon & Evolution Trees
+
+- **348 unique official Digimon** parsed from [humulos.com](https://humulos.com/digimon/) V-Pet guides across **4 versions**:
+  - Digital Monster 1997 (V1–V5)
+  - Digital Monster Ver.20th (V1–V5 + Special Eggs)
+  - Digimon Pendulum Ver.20th (Nature Spirits, Deep Savers, Nightmare Soldiers, Wind Guardians, Metal Empire, Virus Busters)
+  - Digital Monster X (X-Antibody & Royal Knights X)
+- **Lazy-loaded transparent PNG sprites** (`sprites-png/`) keep `world/index.html` lightweight (~1.06 MB) and mobile-friendly.
+- **Branching evolutions & DNA Digivolution:** includes humulos evolution links + stage-up branching, random selection when multiple forms qualify, **3D evolution data-burst cutscenes**, **Digi-Egg rebirth** at Primary Village, and **8 DNA Digivolution resonance pairs** (Omnimon, Omnimon Alter-S, Mastemon, Examon, Chaosmon, Omegamon, Alphamon: Ouryuken).
+- **Honesty note on data & sprites:** Digimon names, stages, attributes, and evolution links come from humulos.com V-Pet guides; **Power, HP, care/bond thresholds, and battle formulas are game-balance estimates**, not official Bandai stats. V-Pet pixel sprites are from humulos.com (used publicly at the owner's request with awareness of IP/takedown risk).
+
+---
+
+## AI Hearts (`DigimonAI`) & 3 Speech Backends
+
+Every Digimon (partner, wild Digimon, Royal Knights, Hosts, and Mirei Mikagura) runs a JavaScript port of the `DigimonAI` class (`world-src/js/ai/heart.js`) with:
+- **Traits** (`honor`, `aggression`, `loyalty`, `curiosity`) — species/attribute presets + individual variation
+- **Dynamic Feelings** (`joy`, `fear`, `loneliness`, `curiosity`) — shift from care, battles, data absorption, and conversation
+- **Persistent Memory** (capped at 100 events) and **Relationships** (friendships & rivalries)
+- **3 Speech Backends** (configurable via **🧠 AI** in the HUD):
+  1. **Procedural Heart Speech (Default):** instant, works on phones and desktop with 0 MB download; references traits, feelings, recent memories, relationships, and gossip.
+  2. **In-Browser WebLLM (WebGPU opt-in):** click **Wake AI Hearts** when `navigator.gpu` is available to load `Qwen2.5-0.5B-Instruct` (~400–600 MB) or `Llama-3.2-1B-Instruct` (~800 MB–1 GB) via `@mlc-ai/web-llm` directly in your browser.
+  3. **Local Ollama (Laptop/Desktop):** connect to `http://localhost:11434` (default model `llama3.2`). Because GitHub Pages runs on HTTPS/different origin, start Ollama with CORS enabled:
+     ```bash
+     OLLAMA_ORIGINS=* ollama serve
+     ```
+
+---
+
+## What Makes This World Different (5 Signature Systems)
+
+1. **Living World While Away:** On return after 2+ minutes offline (capped at 24 h), the Digital World fast-forwards wild fights, wild evolutions, Primary Village rebirths, and Host decrees, showing a **"While You Were Away"** summary.
+2. **Memory Gossip & Cross-Terminal Reputation:** Your Kindness, Valor, and Wisdom spread across terminals; Digimon you have never met can repeat what another Digimon told them about you.
+3. **Digital World Chronicle:** A live, persistent feed of real simulation events (evolutions, rivalries, battles, rebirths, Host decrees) readable in the Kernel Nexus Archive (**📘 Lore**).
+4. **King Drasil Host Balance & Decrees:** King Drasil_7D6 monitors Vaccine/Virus/Data balance and issues active server-wide decrees (*Protocol: Equilibrium*, *Decree: Virus Containment*, *Decree: Harmony Resonance*, *Decree: High-Bandwidth Data Storm*).
+5. **Partner Bond Voice:** Your partner's tone evolves dynamically as its heart traits and feelings shift over time.
+
+---
+
+## What Makes a Digimon? (Verified Lore Summary)
+
+Also readable in-game at the **Kernel Nexus Lore Archive**:
+- **Phase Electron Lifeforms** (*Digimon Story: Time Stranger* — ADAMAS briefing): mysterious organisms detected near network anomalies that humans interact with via a Digivice.
+- **Digicore** (*Wikimon*): a Digimon's central computer kernel of binary program/data, acting as heart, brain, and soul.
+- **Data Absorption & Loading** (*Wikimon*): defeating foes scatters their surface data; partners load fragments to strengthen their Digicore.
+- **Death & Digi-Egg Rebirth** (*Wikimon*): fallen Digimon's scattered data reconfigures at Primary Village (Village of Beginnings) as a fresh Digi-Egg.
+- **Attribute Triangle** (*Wikimon*): **Vaccine > Virus > Data > Vaccine** (+25% / -20% in battles), plus Free.
+- **Fields / Families** (*Digimon Pendulum / Wikimon*): Nature Spirits, Deep Savers, Nightmare Soldiers, Wind Guardians, Metal Empire, Virus Busters, Dragon's Roar.
+- **Three Host Computers** (*Wikimon & Digimon Story: Time Stranger*): King Drasil / Yggdrasil (Royal Knights), Homeros of Iliad (Olympos XII), and Kunlun of Shambala (Tentei Hachibushu).
+
+---
+
+## Controls (1:1 Real-Life Scale POV)
+
+- **Default camera:** First-Person POV at **1.65 m eye height**, **72° FOV**, natural walk (**1.5 m/s**) and run (**4.2 m/s**) with subtle head bob; Digimon scaled realistically by stage (Baby 0.28–0.42 m, Child 0.85 m, Adult 2.1–2.9 m, Perfect 2.3–4.6 m, Ultimate 3.1–6.6 m, Super Ultimate 7.5–8.5 m).
+- **Desktop:** Click canvas for Pointer-Lock mouse-look (Esc to release, or click-drag fallback), `WASD` / Arrows move, `Shift` run, `Space` jump, `E` interact/talk/battle/gate, `V` toggle 1st/3rd person, `Q` quality, `M` minimap (Royal Kingdom), `H` help.
+- **Phone / Touch:** Left virtual joystick to move, drag right side of screen to look, `Ⓔ` interact, `⬆` jump, scrollable care/AI/Dex/Lore bar.
+
+---
+
+## Optional Setup (Firebase Google Sign-In & Custom GLB 3D Skins)
+
+### Enable Google Sign-In & Cloud Sync (Optional)
+Local save works out of the box. To enable Google Sign-In:
+1. Create a free project at [Firebase Console](https://console.firebase.google.com/).
+2. Add a Web App and enable **Authentication → Sign-in method → Google**.
+3. Add `razakworkemail.github.io` under **Authentication → Settings → Authorized domains**.
+4. (Optional) Enable **Cloud Firestore** for cross-device save sync.
+5. Paste your Firebase web config into `world/firebase-config.js` and push.
+
+### Drop In Custom 3D `.glb` Skins (Optional)
+See `world/models/README.md`. Drop `<species_id>.glb` into `world/models/` and add it to `world/models/manifest.json`. The world loads it via Three.js `GLTFLoader` and automatically falls back to the transparent sprite billboard if absent.
+
+---
+
+## Local Build & Tests
+
+```bash
+# 3D Digital World
+cd world-src && npm install && node tools/build.mjs && node tools/smoke.mjs
+
+# 2D V-Pet Raiser check
+node src/logic-check.js
 ```
-
-## How evolution works
-1. Each evolution entry has `anyOf`, a list of V-Pet condition sets. The entry matches if **any** set is fully met. This is how the guide's multi-bullet "other conditions" lists are stored.
-2. An entry can also have a `bonus` route based on bond and/or stats. It qualifies through the bonus only if its care-mistake condition is also met, which keeps care as the backbone. Change this with `evolutionRules.bonusRequiresBase`.
-3. When the stage timer (the lifespan in game hours) runs out, the engine collects every entry that qualifies. Fallback entries (Numemon, Vegiemon) are only considered if nothing else qualifies.
-4. If several qualify, **one is picked at random**. If `evolutionRules.bondWeighting` is true, bond shifts the odds a little. Entries with a bond requirement get weight `1 + bond/100`, fallback entries get `1 - bond/100`, and the rest get 1. So the result stays random, and high bond makes good forms more likely.
-5. Child to Adult always evolves. For Adult to Perfect, the V-Pet needs 15+ battles (counted while a Child) and a win score of 9+, and this prototype also requires bond 40+. If that fails, it stays an Adult.
-6. DNA entries (`kind: "dna"`) are never triggered by the timer. The player triggers them with the partner slot.
-
-Requirements use ranges written as `[min, max]`, and `null` means no limit. For example, `"training": [32, null]` means 32 or more, and `"careMistakes": [0, 3]` means 0 to 3.
-
-## Tweaking
-- Evolution conditions: edit `evolutions` in `rules.json`.
-- Add a stage: add it to `stages`. Stages are only names in a list, and nothing caps how many there are. Ultimate and Super Ultimate are already listed.
-- Add a Digimon: add it to `species` with a `stage`, `lifespanHours`, awake hours and a `sprite` (`shape` and `color`), then add its `evolutions` entries.
-- Time speed: `time.defaultSpeed` and `time.speeds`. The catch-up limit is `time.maxCatchUpGameHours` (72).
-- Care pacing: `care.hungerLossEveryHours`, `strengthLossEveryHours`, `poopEveryHours` and `callWindowMinutes`.
-- Bond changes: the `bond` section.
-- Death windows: `death.emptyHeartsHours`, `graceHours` and `oldAgeGraceHours`.
-- Then run `node src/build-html.js`.
-
-## Prototype notes
-- The bond and stat requirements are my own prototype values, not from the V-Pet guide. Adjust them freely.
-- The drawn placeholder shapes are only used as a fallback (and for Omegamon); the game uses the V-Pet sprites below.
-
-## Sprites
-- `sprites/` contains the 28 V-Pet dot sprites (36x36 GIF) for the Version 1 and Version 2 Digimon, downloaded from https://humulos.com/digimon/dm/ (`images/dot/dm/`). They are embedded in the built HTML as data URIs, so the single-file version still works offline. Omegamon (the DNA example) has no sprite on that page, so it keeps the drawn placeholder. The drawn placeholder is also the fallback if a sprite fails to load.
-- `sprites-png/` holds transparent versions made by `python3 src/make-transparent.py`: an edge flood fill turns the outer white background transparent, while white inside the sprite (eyes, highlights) stays white. Both the 2D page and the 3D world use these.
-- `node src/build-html.js` rebuilds `digimon-raiser.html` with the sprites embedded. Copy it to `index.html` for GitHub Pages.
-
-
-## 3D Digital World (world/)
-Live at `world/` (https://razakworkemail.github.io/digimon-raiser/world/). It is a single self-contained file, `world/index.html`, built from `world-src/`. The terrain, castle, villages, trees, sky and dragons come from RG's medieval Three.js world.
-
-- **Edit** the modules in `world-src/js/`. The Digimon parts are in `world-src/js/digi/`: `game.js` (partner, HUD, care, battles, save), `wild.js` (wild Digimon), `dialogue.js` (Yggdrasil, Royal Knight and partner lines) and `billboards.js` (sprites).
-- **Build:** `cd world-src && npm install && node tools/build.mjs`. This writes `world/index.html` with Three.js, `engine.js`, `rules.json`, the sprites and Yggdrasil's image all inlined.
-- **Check:** `node tools/smoke.mjs` runs a quick Node test with a fake page (no browser or WebGL needed).
-- The game logic is the same `engine.js` and `rules.json` as the 2D page. The save is kept separately in localStorage (`digimon-world-save-v1`).
-- Wild battle strength per stage is `battle.opponentBaseByStage` in `rules.json`. Wild Digimon at the dragon peaks fight at 1.5x.
-- Royal Knights are drawn placeholder figures, not official art.
-
-## Credits
-- Digimon sprites © Bandai, sourced via humulos.com. This is a fan project, not for commercial use.
-- Yggdrasil image supplied by RG.
-- Three.js (MIT). The world base is RG's own medieval world project.

@@ -9,6 +9,7 @@ const C = (h) => new THREE.Color(h);
 const ZEN_DAY = C(0x3a7bd5), HOR_DAY = C(0xc4def0), ZEN_SET = C(0x3b4a7a), HOR_SET = C(0xf09a5a), ZEN_NIGHT = C(0x040814), HOR_NIGHT = C(0x141c30);
 
 export function buildSky(scene, renderer) {
+  const skyGroup = new THREE.Group(); scene.add(skyGroup);
   const uniforms = { top: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, bottom: { value: new THREE.Color(0x2a3a2a) } };
   const domeMat = new THREE.ShaderMaterial({
     uniforms, side: THREE.BackSide, depthWrite: false, fog: false,
@@ -16,11 +17,11 @@ export function buildSky(scene, renderer) {
     fragmentShader: 'uniform vec3 top; uniform vec3 horizon; uniform vec3 bottom; varying vec3 vP; void main(){ float h = vP.y; vec3 c = h > 0.0 ? mix(horizon, top, pow(min(h*1.6,1.0), 0.7)) : mix(horizon, bottom, min(-h*4.0,1.0)); gl_FragColor = vec4(c,1.0); }',
   });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(2600, 24, 12), domeMat);
-  dome.renderOrder = -1; dome.frustumCulled = false; scene.add(dome);
+  dome.renderOrder = -1; dome.frustumCulled = false; skyGroup.add(dome);
 
   const sunDisc = new THREE.Mesh(new THREE.SphereGeometry(60, 12, 8), new THREE.MeshBasicMaterial({ color: 0xfff2c0, fog: false }));
   const moonDisc = new THREE.Mesh(new THREE.SphereGeometry(40, 12, 8), new THREE.MeshBasicMaterial({ color: 0xdfe6ff, fog: false }));
-  scene.add(sunDisc, moonDisc);
+  skyGroup.add(sunDisc, moonDisc);
 
   // stars
   const sp = [];
@@ -30,7 +31,7 @@ export function buildSky(scene, renderer) {
   }
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
   const stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }));
-  scene.add(stars);
+  skyGroup.add(stars);
 
   // clouds: lumpy low-poly blobs drifting across the sky
   const cloudM = new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, roughness: 1, transparent: true, opacity: 0.92 });
@@ -43,7 +44,7 @@ export function buildSky(scene, renderer) {
       m.position.set(k * 14 - n * 7, Math.random() * 6, Math.random() * 14 - 7); m.scale.y = 0.6; g.add(m);
     }
     g.position.set(Math.random() * 1600 - 800, 230 + Math.random() * 80, Math.random() * 1600 - 800);
-    scene.add(g); clouds.push(g);
+    skyGroup.add(g); clouds.push(g);
   }
 
   const hemi = new THREE.HemisphereLight(0xbfd8ff, 0x4a5a30, 0.8); scene.add(hemi);
@@ -93,5 +94,5 @@ export function buildSky(scene, renderer) {
     for (const sp of glowSprites) sp.material.opacity = sky.night * 0.9;
     for (const l of lights) l.intensity = sky.night * 70;
   }
-  return { sun, update };
+  return { group: skyGroup,  sun, update };
 }

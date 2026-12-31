@@ -24,7 +24,7 @@ renderer.toneMappingExposure = 1.05;
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.25, 2800);
+const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.25, 2800);
 
 const toastEl = document.getElementById('toast');
 function toast(msg) {
@@ -79,6 +79,9 @@ function switchTerminal(id) {
     colliders: activeTerminal === 'kingdom',
     half: meta.half,
   });
+  if (skySys.group) skySys.group.visible = (activeTerminal === 'kingdom');
+  const mm = document.getElementById('minimap');
+  if (mm) mm.style.display = activeTerminal === 'kingdom' ? 'block' : 'none';
   if (activeTerminal === 'kingdom') {
     netAmbient.intensity = 0.25;
     if (scene.fog) scene.fog.far = isMobile ? 600 : 1200;
@@ -86,6 +89,7 @@ function switchTerminal(id) {
     netAmbient.intensity = 1.1;
     netAmbient.color.setHex(meta.ambient || 0x88ccff);
     scene.background = new THREE.Color(meta.skyTop || 0x06101f);
+    renderer.setClearColor(meta.skyTop || 0x06101f);
     if (scene.fog) {
       scene.fog.color.setHex(meta.fogColor || 0x0b1d35);
       scene.fog.far = meta.fogFar || 250;

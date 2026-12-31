@@ -6,10 +6,27 @@ import { makeDigiSprite, faceSprite, setDigiSpecies, textSprite, bubbleSprite } 
 import { tryAttachGLB } from './glb-loader.js';
 import { DigimonAI, defaultTraitsFor } from '../ai/heart.js';
 
+// Real-life 1:1 scale heights in meters (1 unit = 1 m)
 export const STAGE_HEIGHT = {
-  baby1: 1.0, baby2: 1.2, child: 1.7, adult: 2.5,
-  perfect: 3.2, ultimate: 3.8, superUltimate: 4.3,
+  baby1: 0.28, baby2: 0.42, child: 0.85, adult: 2.1,
+  perfect: 3.4, ultimate: 5.2, superUltimate: 7.5,
 };
+const HUMANOID_RX = /ange|devi|lady|knight|gallant|alpha|magna|beelze|crusader|sakuya|rose|lilith|lucemon|mastemon|wizarmon|myotis|vamde/i;
+const GIANT_RX = /grey|dra|tyrano|whale|seadra|exam|chaos|omni|omega|imperial|machinedra|mugendra/i;
+export function speciesHeight(id, stage) {
+  let h = STAGE_HEIGHT[stage] || 1.2;
+  if (HUMANOID_RX.test(id)) {
+    if (stage === 'perfect') h = 2.3;
+    else if (stage === 'ultimate') h = 3.1;
+    else if (stage === 'superUltimate') h = 3.8;
+  } else if (GIANT_RX.test(id)) {
+    if (stage === 'adult') h = 2.9;
+    else if (stage === 'perfect') h = 4.6;
+    else if (stage === 'ultimate') h = 6.6;
+    else if (stage === 'superUltimate') h = 8.5;
+  }
+  return h;
+}
 
 export const wilds = [];
 const rnd = Math.random;
@@ -95,7 +112,7 @@ export function initWilds(scene, rules, termId, isMobile, speechEngine, onEvent,
       x: anchor.x + (rnd() - 0.5) * 26,
       z: anchor.z + (rnd() - 0.5) * 26,
     };
-    const h = STAGE_HEIGHT[spec.stage] || 1.8;
+    const h = speciesHeight(sid, spec.stage);
     const g = new THREE.Group();
     const spr = makeDigiSprite(sid, h);
     g.add(spr);
@@ -146,7 +163,7 @@ export function initWilds(scene, rules, termId, isMobile, speechEngine, onEvent,
 function setBubble(w, text, secs = 5.5) {
   if (w.bubble) { w.group.remove(w.bubble); w.bubble = null; }
   const b = bubbleSprite(text, 0.56);
-  const h = STAGE_HEIGHT[w.spec.stage] || 1.8;
+  const h = speciesHeight(w.species, w.spec.stage);
   b.position.y = h + 1.15;
   w.group.add(b);
   w.bubble = b;
@@ -161,7 +178,7 @@ function tryWildEvolve(w) {
   const oldName = w.spec.name;
   w.species = nextId;
   w.spec = nextSpec;
-  const h = STAGE_HEIGHT[nextSpec.stage] || 2.2;
+  const h = speciesHeight(nextId, nextSpec.stage);
   setDigiSpecies(w.sprite, nextId, h);
   tryAttachGLB(nextId, w.group, w.sprite, h);
   w.group.remove(w.label);
@@ -246,7 +263,7 @@ export function updateWilds(dt, playerPos, camera, isNight = false) {
           const ang = rnd() * Math.PI * 2;
           const pullX = (w.homeX - w.x) * 0.04;
           const pullZ = (w.homeZ - w.z) * 0.04;
-          const spd = (1.6 + rnd() * 1.8) * activityMult;
+          const spd = (0.9 + rnd() * 1.2) * activityMult;
           w.vx = Math.cos(ang) * spd + pullX;
           w.vz = Math.sin(ang) * spd + pullZ;
           w.state = rnd() < 0.3 ? 'idle' : 'wander';
@@ -269,7 +286,7 @@ export function updateWilds(dt, playerPos, camera, isNight = false) {
     w.x = Math.max(-lim, Math.min(lim, w.x + w.vx * dt));
     w.z = Math.max(-lim, Math.min(lim, w.z + w.vz * dt));
     const y = getTerminalGround(activeTerminal, w.x, w.z);
-    const hop = w.state === 'scuffle' ? Math.abs(Math.sin(performance.now() * 0.015)) * 0.65 : (w.state === 'wander' ? Math.abs(Math.sin(performance.now() * 0.006 + w.x)) * 0.15 : 0);
+    const hop = w.state === 'scuffle' ? Math.abs(Math.sin(performance.now() * 0.015)) * 0.32 : 0;
     w.group.position.set(w.x, y + hop, w.z);
     faceSprite(w.sprite, w.vx, w.vz, camera);
 

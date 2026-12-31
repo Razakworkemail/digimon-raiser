@@ -94,7 +94,18 @@
     display: flex; flex-direction: column; gap: 10px; position: absolute; bottom: 76px; right: 16px; pointer-events: auto;
   }
   #touchBtns button { width: 58px; height: 58px; border-radius: 50%; font-size: 16px; font-weight: 700; }
-  body.touch #minimap { width: 88px; height: 88px; top: 76px; }
+  body.touch #minimap { width: 84px; height: 84px; top: 128px; }
+  @media (max-width: 680px) {
+    #termBadge { display: none; }
+    #compass { display: none; }
+    #topBar { top: 6px; left: 6px; right: 6px; gap: 5px; }
+    #partnerCard { padding: 4px 8px; gap: 7px; }
+    #pImg { width: 34px; height: 34px; }
+    #termControls { padding: 4px 6px; gap: 4px; width: 100%; justify-content: space-between; }
+    #termControls select, #termControls button { padding: 4px 7px; font-size: 11px; }
+    #toast { top: 126px; font-size: 12px; max-width: 88vw; text-align: center; }
+    #fps { top: 112px; right: 8px; }
+  }
 
   /* Help overlay */
   #help {
@@ -192,7 +203,7 @@
       </div>
     </div>
     <div id="termControls">
-      <span id="termBadge">⟐ Kernel Nexus</span>
+      <span id="termBadge">⟐ Kernel Nexus</span><span id="decreeBadge" style="font-size:11px;color:#38bdf8;background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.3);border-radius:6px;padding:2px 6px">📡 Protocol: Equilibrium</span>
       <select id="termSelect" title="Warp Terminal">
         <option value="hub">⟐ Kernel Nexus (King Drasil)</option>
         <option value="kingdom">🏰 Royal Kingdom (Yggdrasil)</option>
@@ -210,6 +221,7 @@
   <div id="fps"></div>
   <div id="crosshair"></div>
   <div id="toast"></div>
+  <div id="evoBanner" style="display:none;position:absolute;top:24%;left:50%;transform:translateX(-50%);background:radial-gradient(circle,rgba(14,165,233,0.92),rgba(8,22,48,0.95));border:2px solid #fbbf24;color:#fff;padding:16px 28px;border-radius:16px;font-size:20px;font-weight:800;letter-spacing:0.06em;text-align:center;box-shadow:0 0 40px rgba(56,189,248,0.65);z-index:25"></div>
   <div id="prompt"></div>
 
   <div id="help">

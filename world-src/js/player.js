@@ -82,7 +82,7 @@ export function createPlayer(scene, camera, input) {
     }
     const len = Math.hypot(mx, mz);
     const sprinting = !!(input.keys.ShiftLeft || input.keys.ShiftRight);
-    const speed = sprinting ? 14.5 : 8.5;
+    const speed = sprinting ? 4.2 : 1.5;
 
     if (len > 0.02) {
       mx /= Math.max(1, len); mz /= Math.max(1, len);
@@ -100,7 +100,7 @@ export function createPlayer(scene, camera, input) {
       } else {
         root.rotation.y = yaw + Math.PI;
       }
-      walkCycle += dt * (sprinting ? 13 : 8.5);
+      walkCycle += dt * (sprinting ? 11.5 : 6.2);
     } else {
       walkCycle *= 0.85;
     }
@@ -110,9 +110,9 @@ export function createPlayer(scene, camera, input) {
     if (useWorldColliders) resolveCollisions(pos, 0.55);
 
     const gh = groundFn(pos.x, pos.z);
-    if (input.jump && grounded && input.enabled) { vy = 9.2; grounded = false; }
+    if (input.jump && grounded && input.enabled) { vy = 5.4; grounded = false; }
     input.jump = false;
-    vy -= 24 * dt;
+    vy -= 14.5 * dt;
     pos.y += vy * dt;
     if (pos.y <= gh) { pos.y = gh; vy = 0; grounded = true; }
 
@@ -122,10 +122,10 @@ export function createPlayer(scene, camera, input) {
     armL.rotation.x = -sw * 0.7; armR.rotation.x = sw * 0.7;
 
     if (mode === 'fp') {
-      const bob = (len > 0.02 && grounded) ? Math.sin(walkCycle * 2) * 0.055 : 0;
-      camera.position.set(pos.x, pos.y + 1.66 + bob, pos.z);
+      const bob = (len > 0.02 && grounded) ? Math.sin(walkCycle * 2) * 0.042 : 0;
+      camera.position.set(pos.x, pos.y + 1.65 + bob, pos.z);
       const lookX = pos.x - Math.sin(yaw) * Math.cos(pitch) * 10;
-      const lookY = pos.y + 1.66 + bob + Math.sin(pitch) * 10;
+      const lookY = pos.y + 1.65 + bob + Math.sin(pitch) * 10;
       const lookZ = pos.z - Math.cos(yaw) * Math.cos(pitch) * 10;
       camera.lookAt(lookX, lookY, lookZ);
     } else {

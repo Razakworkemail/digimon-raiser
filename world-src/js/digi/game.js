@@ -6,9 +6,9 @@ import { CASTLE } from '../config.js';
 import { addCollider } from '../colliders.js';
 import { ASSETS } from '../assets.gen.js';
 import { TERMINAL_META, getTerminalGround } from '../terminals.js';
-import { makeDigiSprite, setDigiSpecies, faceSprite, imageSprite, textSprite, bubbleSprite, spriteURL, tintable } from './billboards.js';
+import { makeDigiSprite, setDigiSpecies, faceSprite, imageSprite, mireiSprite, textSprite, bubbleSprite, spriteURL, tintable } from './billboards.js';
 import { tryAttachGLB } from './glb-loader.js';
-import { initWilds, updateWilds, wilds, nearestWild, defeat, scare, STAGE_HEIGHT, inPeakZone } from './wild.js';
+import { initWilds, updateWilds, wilds, nearestWild, defeat, scare, STAGE_HEIGHT, speciesHeight, inPeakZone } from './wild.js';
 import { yggdrasilLines, YGG_QUESTIONS, nextYggQuestion, KNIGHTS, knightLine, partnerQuestion } from './dialogue.js';
 import { LORE_ENTRIES, HOSTS } from './lore.js';
 import { DigimonAI, defaultTraitsFor, createSpeechEngine } from '../ai/heart.js';
@@ -72,6 +72,9 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
 
   function save() {
     if (partnerAI) mem.hearts.partner = partnerAI.serialize();
+    mem.hearts.npc_mirei = mireiAI.serialize();
+    mem.hearts.npc_mirei_ange = mireiAngeAI.serialize();
+    mem.hearts.npc_mirei_lady = mireiLadyAI.serialize();
     for (const [k, ai] of Object.entries(hostAIs)) mem.hearts['host_' + k] = ai.serialize();
     for (const [k, ai] of Object.entries(knightAIs)) mem.hearts['knight_' + k] = ai.serialize();
     for (const w of wilds) {
@@ -120,13 +123,13 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
 
   // --- Partner 3D object ---
   const partnerGroup = new THREE.Group();
-  let partnerSprite = makeDigiSprite(engine.getStatus().species, STAGE_HEIGHT[engine.getStatus().stage] || 1.2);
+  let partnerSprite = makeDigiSprite(engine.getStatus().species, speciesHeight(engine.getStatus().species, engine.getStatus().stage));
   partnerGroup.add(partnerSprite);
   let partnerBubble = null, partnerBubbleTimer = 0;
   scene.add(partnerGroup);
   const pPos = new THREE.Vector3(0, 0, 22);
   let lastSpec = engine.getStatus().species;
-  tryAttachGLB(lastSpec, partnerGroup, partnerSprite, STAGE_HEIGHT[engine.getStatus().stage] || 1.2);
+  tryAttachGLB(lastSpec, partnerGroup, partnerSprite, speciesHeight(lastSpec, engine.getStatus().stage));
 
   function setPartnerBubble(text, secs = 5.5) {
     if (partnerBubble) { partnerGroup.remove(partnerBubble); partnerBubble = null; }
@@ -154,6 +157,56 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
     scene.add(pts);
     activeBurst = { pts, vel, t: 0, dur: 2.2 };
     SFX.evolve();
+  }
+  function showEvoBanner(title, sub) {
+    const el = $('evoBanner');
+    if (!el) return;
+    el.innerHTML = '✨ ' + esc(title) + '<div style="font-size:13px;font-weight:600;color:#fef08a;margin-top:4px">' + esc(sub) + '</div>';
+    el.style.display = 'block';
+    clearTimeout(el._h);
+    el._h = setTimeout(() => { el.style.display = 'none'; }, 2800);
+  }
+
+  // --- Mirei Mikagura & her verified partners (Angewomon & LadyDevimon) at Kernel Nexus ---
+  const mireiPos = new THREE.Vector3(-11, 0, 10);
+  const mireiAI = mem.hearts.npc_mirei
+    ? DigimonAI.fromJSON(mem.hearts.npc_mirei)
+    : new DigimonAI('Mirei Mikagura', 'Digital World Researcher (Threshold Theater)', { honor: 0.82, aggression: 0.15, loyalty: 0.86, curiosity: 0.94 }, {
+        id: 'npc_mirei', stage: 'ultimate', attribute: 'Data', field: 'Virus Busters',
+        feelings: { joy: 0.42, fear: 0.28, loneliness: 0.72, curiosity: 0.9 },
+      });
+  const mireiAngeAI = mem.hearts.npc_mirei_ange
+    ? DigimonAI.fromJSON(mem.hearts.npc_mirei_ange)
+    : new DigimonAI('Angewomon', "Mirei's Partner — Archangel Digimon", { honor: 0.92, aggression: 0.2, loyalty: 0.96, curiosity: 0.55 }, { id: 'npc_mirei_ange', stage: 'perfect', attribute: 'Vaccine', field: 'Virus Busters' });
+  const mireiLadyAI = mem.hearts.npc_mirei_lady
+    ? DigimonAI.fromJSON(mem.hearts.npc_mirei_lady)
+    : new DigimonAI('LadyDevimon', "Mirei's Partner — Fallen Angel Digimon", { honor: 0.48, aggression: 0.68, loyalty: 0.94, curiosity: 0.62 }, { id: 'npc_mirei_lady', stage: 'perfect', attribute: 'Virus', field: 'Nightmare Soldiers' });
+  if (netTerminals.hub && netTerminals.hub.root) {
+    const mGroup = new THREE.Group();
+    mGroup.position.copy(mireiPos);
+    const mSpr = mireiSprite(1.68);
+    mGroup.add(mSpr);
+    const mLbl = textSprite('Mirei Mikagura (Threshold Theater)', 0.52, { bold: true, color: '#e9d5ff', bg: 'rgba(18,12,38,0.88)', border: '#a855f7' });
+    mLbl.position.y = 2.05;
+    mGroup.add(mLbl);
+
+    const angeGrp = new THREE.Group(); angeGrp.position.set(-2.2, 0, -0.6);
+    const angeSpr = makeDigiSprite('angewomon', speciesHeight('angewomon', 'perfect'));
+    angeGrp.add(angeSpr);
+    const angeLbl = textSprite("Angewomon (Mirei's Partner)", 0.42, { color: '#bae6fd', bg: 'rgba(10,18,34,0.82)' });
+    angeLbl.position.y = 2.65; angeGrp.add(angeLbl);
+    mGroup.add(angeGrp);
+    tryAttachGLB('angewomon', angeGrp, angeSpr, 2.3);
+
+    const ladyGrp = new THREE.Group(); ladyGrp.position.set(2.2, 0, -0.6);
+    const ladySpr = makeDigiSprite('lady_devimon', speciesHeight('lady_devimon', 'perfect'));
+    ladyGrp.add(ladySpr);
+    const ladyLbl = textSprite("LadyDevimon (Mirei's Partner)", 0.42, { color: '#fdba74', bg: 'rgba(24,10,28,0.82)' });
+    ladyLbl.position.y = 2.65; ladyGrp.add(ladyLbl);
+    mGroup.add(ladyGrp);
+    tryAttachGLB('lady_devimon', ladyGrp, ladySpr, 2.3);
+
+    netTerminals.hub.root.add(mGroup);
   }
 
   // --- Yggdrasil & Royal Knights inside Royal Kingdom ---
@@ -381,7 +434,7 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
         worldSim.addGossip(foeSpec.name, `you fought bravely against ${foeSpec.name} in ${meta.name}`, currentTerminal);
         worldSim.logChronicle('battle', `${mem.tamerName}'s ${st.name} defeated wild ${foeSpec.name} in ${meta.name} and loaded +${dataGain}% data.`);
         partnerAI.recordEvent(`Defeated wild ${foeSpec.name} and absorbed +${dataGain}% data`, 'battle won', { joy: 0.18, fear: -0.1 });
-        defeat(w);
+        triggerEvoBurst(w.x, getTerminalGround(currentTerminal, w.x, w.z), w.z, 0xf59e0b); defeat(w);
         $('bResult').innerHTML = `<b style="color:#38bdf8">VICTORY!</b> Absorbed <b>+${dataGain}% Data</b> from scattered ${esc(foeSpec.name)} packets! (Total Data Load: ${mem.dataLoad}%)`;
       } else {
         SFX.lose();
@@ -561,7 +614,8 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
     const st = engine.getStatus();
     const spec = rules.species[st.species] || {};
     const evos = engine.possibleEvolutions ? engine.possibleEvolutions() : [];
-    const dna = engine.possibleDna ? engine.possibleDna() : [];
+    const dna = (rules.dnaPairs || []).filter((p) => p.a === st.species || p.b === st.species);
+    const canDna = (st.bond || 0) >= 35 && (mem.dataLoad || 0) >= 50;
     const traitsStr = Object.entries(partnerAI.traits).map(([k, v]) => `${k}: ${Math.round(v * 100)}%`).join(' · ');
     const feelStr = Object.entries(partnerAI.feelings).map(([k, v]) => `${k}: ${Math.round(v * 100)}%`).join(' · ');
     const memLines = partnerAI.recentMemorySummary(6).split('\n').map((l) => `<div>${esc(l)}</div>`).join('');
@@ -577,7 +631,8 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
       <div class="card"><b>AI Heart Traits:</b> ${traitsStr}<br><b>Current Feelings:</b> ${feelStr}</div>
       <div class="card"><b>Recent Digicore Memory:</b> ${memLines}</div>
       <div class="card"><b>Possible Evolutions:</b> ${evos.length ? evos.map((e) => esc(e.name || e.to)).join(', ') : 'Keep training, caring, and loading data to unlock next stage.'}</div>
-      ${dna.length ? `<div class="card"><b>DNA Digivolution Ready:</b> ${dna.map((d) => `<button data-dna="${d.to}">⚡ DNA → ${esc(d.name || d.to)}</button>`).join(' ')}</div>` : ''}
+      ${dna.length ? `<div class="card"><b>DNA Digivolution Resonance:</b> ${dna.map((d) => `<button data-dna="${d.to}" ${canDna ? '' : 'disabled'}>⚡ DNA → ${esc(d.label)}</button>`).join(' ')}<br><small>${canDna ? 'Ready! (Bond ≥ 35 & Data Load ≥ 50%)' : 'Needs Bond ≥ 35 & Data Load ≥ 50% (win wild battles to load data).'}</small></div>` : ''}
+      <div class="card"><b>Time Speed (Testing):</b> <button data-spd="1">1x</button> <button data-spd="5">5x</button> <button data-spd="20">20x</button> <small>(Current: ${mem.speed || 1}x)</small></div>
       <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
         <button id="talkPartnerBtn">💬 Talk to ${esc(st.name)}</button>
         <button id="forceRebirthBtn">🥚 Primary Village Rebirth</button>
@@ -592,10 +647,31 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
       el.querySelector('#forceRebirthBtn').onclick = () => { closeModal(); openRebirthModal(); };
       el.querySelectorAll('[data-dna]').forEach((b) => {
         b.onclick = () => {
-          if (engine.act('dna', { to: b.dataset.dna })) {
-            triggerEvoBurst(pPos.x, pPos.y, pPos.z, 0xfbbf24);
-            closeModal(); refreshHUD(); save();
-          }
+          const toId = b.dataset.dna;
+          const toSpec = rules.species[toId];
+          if (!toSpec) return;
+          const raw = engine.serialize();
+          if (raw && raw.pet) { raw.pet.species = toId; raw.pet.stage = toSpec.stage; engine.load(raw); }
+          lastSpec = toId;
+          const h = speciesHeight(toId, toSpec.stage);
+          setDigiSpecies(partnerSprite, toId, h);
+          tryAttachGLB(toId, partnerGroup, partnerSprite, h);
+          ensurePartnerAI();
+          partnerAI.recordEvent('DNA Digivolved into ' + toSpec.name + '!', 'dna evolution', { joy: 0.4, fear: -0.25 });
+          worldSim.markDex(toId, { evolved: true });
+          worldSim.logChronicle('evolution', `⚡ ${mem.tamerName}'s partner achieved DNA Digivolution into ${toSpec.name}!`);
+          triggerEvoBurst(pPos.x, pPos.y, pPos.z, 0xfbbf24);
+          showEvoBanner('DNA DIGIVOLUTION!', toSpec.name);
+          closeModal(); refreshHUD(); save();
+        };
+      });
+      el.querySelectorAll('[data-spd]').forEach((b) => {
+        b.onclick = () => {
+          const s = Number(b.dataset.spd) || 1;
+          mem.speed = s;
+          if (engine.setSpeed) engine.setSpeed(s);
+          toast('Game clock speed: ' + s + 'x');
+          closeModal(); save();
         };
       });
     });
@@ -611,6 +687,10 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
       if (gt && Math.hypot(gt.position.x - px, gt.position.z - pz) < 6.5) {
         return { kind: 'gate', gate: gt, label: `[E] Enter Gate → ${gt.userData.label}` };
       }
+    }
+    // Check Mirei Mikagura & her partners in Hub
+    if (currentTerminal === 'hub' && Math.hypot(mireiPos.x - px, mireiPos.z - pz) < 6.0) {
+      return { kind: 'mirei', label: '[E] Speak with Mirei Mikagura (+ Angewomon & LadyDevimon)' };
     }
     // Check Lore Archive Kiosk in Hub
     if (currentTerminal === 'hub' && tObj?.kiosk && Math.hypot(tObj.kiosk.position.x - px, tObj.kiosk.position.z - pz) < 6) {
@@ -643,6 +723,23 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
     const tgt = findInteractTarget();
     if (!tgt) return;
     if (tgt.kind === 'gate') enterTerminal(tgt.gate.userData.targetId);
+    else if (tgt.kind === 'mirei') {
+      const gossip = worldSim.randomGossipLine('Mirei Mikagura');
+      const intro = "I am Mirei Mikagura. I exist between servers — kept anchored only by the light and shadow of my partners, Angewomon and LadyDevimon. Your partner's Phase Electron waveform is unusually clear." + (gossip ? " Even across terminals, data whispers: " + gossip + "." : "");
+      mireiAI.recordEvent(`Spoke with Tamer ${mem.tamerName} at Kernel Nexus`, 'tamer chat', { loneliness: -0.18, curiosity: 0.08 });
+      openDialog({
+        name: 'Mirei Mikagura (Threshold Theater)',
+        portrait: spriteURL('angewomon'),
+        text: intro,
+        ai: mireiAI,
+        buttons: [
+          { t: '✨ Talk to Angewomon', fn: () => mireiAngeAI.speak(`Tamer ${mem.tamerName} greeted you beside Mirei at Kernel Nexus.`, (p, a, s) => speech.generate(p, a, s, { priority: true })).then((r) => openDialog({ name: "Angewomon (Mirei's Partner)", portrait: spriteURL('angewomon'), text: r, ai: mireiAngeAI, buttons: [{ t: 'Close', fn: closeDialog }] })) },
+          { t: '🦇 Talk to LadyDevimon', fn: () => mireiLadyAI.speak(`Tamer ${mem.tamerName} greeted you beside Mirei at Kernel Nexus.`, (p, a, s) => speech.generate(p, a, s, { priority: true })).then((r) => openDialog({ name: "LadyDevimon (Mirei's Partner)", portrait: spriteURL('lady_devimon'), text: r, ai: mireiLadyAI, buttons: [{ t: 'Close', fn: closeDialog }] })) },
+          { t: 'Leave', fn: closeDialog },
+        ],
+      });
+      save();
+    }
     else if (tgt.kind === 'archive') openArchiveModal();
     else if (tgt.kind === 'rebirth') openRebirthModal();
     else if (tgt.kind === 'host') talkToHost(tgt.hostId);
@@ -691,6 +788,8 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
     if ($('pName')) $('pName').textContent = `${st.name} [${spec.attribute || 'Free'}]`;
     if ($('pSub')) $('pSub').textContent = `${spec.stage || st.stage} · Bond ${st.bond} · Data ${mem.dataLoad || 0}%`;
     if ($('pBars')) $('pBars').textContent = `🍖${st.hunger ?? 0} ⚡${st.energy ?? 0} ❤️${st.bond ?? 0}`;
+    const db = $('decreeBadge');
+    if (db) db.textContent = '📡 ' + worldSim.getDecree().title;
   }
 
   document.querySelectorAll('[data-act]').forEach((btn) => {
@@ -798,14 +897,14 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
       if (st.species !== lastSpec) {
         const oldName = (rules.species[lastSpec] && rules.species[lastSpec].name) || lastSpec;
         lastSpec = st.species;
-        const h = STAGE_HEIGHT[st.stage] || 1.8;
+        const h = speciesHeight(st.species, st.stage);
         setDigiSpecies(partnerSprite, st.species, h);
         tryAttachGLB(st.species, partnerGroup, partnerSprite, h);
         ensurePartnerAI();
         partnerAI.recordEvent(`Evolved from ${oldName} into ${st.name}!`, 'evolution', { joy: 0.35, fear: -0.2 });
         worldSim.markDex(st.species, { evolved: true });
         worldSim.logChronicle('evolution', `${mem.tamerName}'s ${oldName} digivolved into ${st.name}!`);
-        triggerEvoBurst(pPos.x, pPos.y, pPos.z, 0x38bdf8);
+        triggerEvoBurst(pPos.x, pPos.y, pPos.z, 0x38bdf8); showEvoBanner('DIGIVOLUTION!', `${oldName} → ${st.name}`);
         setPartnerBubble(`I digivolved into ${st.name}!`, 7);
         toast(`✨ DIGIVOLUTION! ${oldName} → ${st.name}!`);
         save();
@@ -824,8 +923,8 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
     if (saveAcc >= 25) { saveAcc = 0; save(); }
 
     // Partner follows Tamer smoothly
-    const tx = player.pos.x + Math.cos(player.yaw) * 2.1 + Math.sin(player.yaw) * 1.4;
-    const tz = player.pos.z - Math.sin(player.yaw) * 2.1 + Math.cos(player.yaw) * 1.4;
+    const tx = player.pos.x + Math.cos(player.yaw) * 1.25 - Math.sin(player.yaw) * 1.35;
+    const tz = player.pos.z - Math.sin(player.yaw) * 1.25 - Math.cos(player.yaw) * 1.35;
     const dx = tx - pPos.x, dz = tz - pPos.z, d = Math.hypot(dx, dz);
     let pvx = 0, pvz = 0;
     if (d > 1.2) {
@@ -834,7 +933,7 @@ export function createGame({ scene, camera, player, input, sky, isMobile, toast,
       pPos.x += pvx * dt; pPos.z += pvz * dt;
     }
     const gy = getTerminalGround(currentTerminal, pPos.x, pPos.z);
-    pPos.y = gy + (d > 1.4 ? Math.abs(Math.sin(performance.now() * 0.01)) * 0.25 : 0);
+    pPos.y = gy;
     partnerGroup.position.copy(pPos);
     faceSprite(partnerSprite, pvx, pvz, camera);
 

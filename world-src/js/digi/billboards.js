@@ -77,7 +77,7 @@ export function makeDigiSprite(id, height) {
   const entry = digiTextures(id);
   const mat = new THREE.SpriteMaterial({ map: entry[0], transparent: true, alphaTest: 0.35 });
   const s = new THREE.Sprite(mat);
-  s.center.set(0.5, 0.02);
+  s.center.set(0.5, 0.0);
   s.scale.set(height, height, 1);
   s.userData.tex = [entry[0], entry[1]];
   s.userData.speciesId = id;
@@ -176,4 +176,25 @@ export function knightSprite(colour, cape, height) {
     P('#7a838d', 22, 62, 8, 24); P('#7a838d', 34, 62, 8, 24);
     P('#d9dee4', 22, 8, 20, 20); P('#1d2228', 25, 16, 14, 4); P(colour, 30, 2, 4, 8);
   }, 64, 96, height, { pixel: true, cy: 0.01, alphaTest: 0.5 });
+}
+
+// Drawn pixel-art billboard for Mirei Mikagura (human-scale ~1.68 m)
+export function mireiSprite(height = 1.68) {
+  return canvasSprite((g) => {
+    const P = (c, x, y, ww, hh) => { g.fillStyle = c; g.fillRect(x, y, ww, hh); };
+    // Long dark-violet hair
+    P('#1e1b2e', 18, 8, 28, 36);
+    // Face & glasses
+    P('#f6d7c3', 23, 14, 18, 16);
+    P('#38bdf8', 25, 19, 6, 4); P('#38bdf8', 33, 19, 6, 4);
+    P('#111827', 24, 18, 16, 1);
+    // Violet-indigo Threshold Theater coat & dark dress
+    P('#312e81', 16, 30, 32, 34);
+    P('#e0e7ff', 27, 30, 10, 16);
+    P('#a855f7', 29, 32, 6, 14);
+    P('#1e1b4b', 20, 64, 24, 16);
+    // Legs & boots
+    P('#f6d7c3', 23, 80, 6, 8); P('#f6d7c3', 35, 80, 6, 8);
+    P('#111827', 22, 86, 8, 10); P('#111827', 34, 86, 8, 10);
+  }, 64, 96, height, { pixel: true, cy: 0.0, alphaTest: 0.4 });
 }
