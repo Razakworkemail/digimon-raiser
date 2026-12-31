@@ -46,12 +46,16 @@ def build(path):
     a = np.array(im)
     H, W = a.shape[:2]
     mask = a[..., 3] > 96
+    opaque = a[mask][:, :3]
+    if len(opaque) and len(np.unique(opaque.reshape(-1, 3), axis=0)) > 6:
+        q = Image.fromarray(a[..., :3]).quantize(colors=6, method=Image.Quantize.MEDIANCUT).convert('RGB')
+        a[..., :3] = np.array(q)
     if not mask.any():
         mask[:] = True
     d = dist_to_edge(mask)
     # half-depth 1..4 voxels
-    half = np.clip(np.floor(d).astype(int), 1, 4)
-    D = 8  # z layers, centre between 3 and 4
+    half = np.clip(np.round(1 + (d - 1) * 1.6).astype(int), 1, 7)  # thicker centre, tapered edges
+    D = 14  # z layers, centre at 7
     occ = np.zeros((W, H, D), dtype=bool)   # x, y(up), z
     col = np.zeros((W, H, 3), dtype=np.float32)
     for py in range(H):
@@ -59,7 +63,7 @@ def build(path):
             if not mask[py, px]: continue
             x = px; y = H - 1 - py
             h = int(half[py, px])
-            occ[x, y, 4 - h:4 + h] = True
+            occ[x, y, 7 - h:7 + h] = True
             col[x, y] = a[py, px, :3] / 255.0
     return occ, col
 
@@ -85,10 +89,15 @@ def greedy(occ, col):
                     n = list(c); n[axis] += sign
                     if occupied(*n): continue
                     # AO: count occupied neighbours around the outside cell in the face plane
-                    shade = 1.0
-                    if axis == 1 and sign == -1: shade *= 0.72   # underside
-                    elif axis != 1: shade *= 0.86                 # sides a bit darker
-                    if axis == 2 and sign == -1: shade *= 0.92   # back
+                    # simple baked shading: top lit, sides mid, bottom dark; plus AO from neighbours around the face
+                    shade = {(0, 1): 0.84, (0, -1): 0.84, (1, 1): 1.0, (1, -1): 0.62, (2, 1): 0.96, (2, -1): 0.72}[(axis, sign)]
+                    occ_n = 0
+                    for du in (-1, 0, 1):
+                        for dv in (-1, 0, 1):
+                            if du == 0 and dv == 0: continue
+                            q = list(n); q[u] += du; q[v] += dv
+                            if occupied(*q): occ_n += 1
+                    shade *= 1.0 - 0.035 * occ_n
                     key = (tuple(np.round(col[c[0], c[1]] * shade, 3)),)
                     cells[(iu, iv)] = key
             # greedy merge
@@ -130,6 +139,7 @@ def greedy(occ, col):
     return positions, normals, colors, indices
 
 def write_glb(path, positions, normals, colors, indices, scale_xy):
+    return write_glb_split(path, positions, colors, indices)
     P = np.array(positions, dtype=np.float32)
     # centre x and z, put feet at y=0; voxel size so sprite height maps naturally (loader rescales anyway)
     xs = P[:, 0]; zs = P[:, 2]
@@ -175,6 +185,55 @@ def write_glb(path, positions, normals, colors, indices, scale_xy):
     }
     js = json.dumps(gltf, separators=(',', ':')).encode()
     js += b' ' * ((-len(js)) % 4)
+    bin_ = b''.join(bufs)
+    total = 12 + 8 + len(js) + 8 + len(bin_)
+    with open(path, 'wb') as f:
+        f.write(struct.pack('<III', 0x46546C67, 2, total))
+        f.write(struct.pack('<II', len(js), 0x4E4F534A)); f.write(js)
+        f.write(struct.pack('<II', len(bin_), 0x004E4942)); f.write(bin_)
+    return len(P), len(I) // 3
+
+def write_glb_split(path, positions, colors, indices):
+    P = np.array(positions, dtype=np.float32)
+    xs = P[:, 0]; zs = P[:, 2]
+    cx = float((xs.min() + xs.max()) / 2); cz = float((zs.min() + zs.max()) / 2)
+    P[:, 0] = P[:, 0] - xs.min(); P[:, 2] = P[:, 2] - zs.min(); P[:, 1] = P[:, 1] - P[:, 1].min()
+    shift = [float(xs.min()) - cx, 0.0, float(zs.min()) - cz]
+    P = np.round(P).astype(np.uint8)
+    C = np.array(colors, dtype=np.float32)
+    I = np.array(indices, dtype=np.int64)
+    groups = {}
+    for t in range(0, len(I), 3):
+        key = tuple(np.round(C[I[t]] * 255).astype(int).tolist())
+        groups.setdefault(key, []).extend(I[t:t+3].tolist())
+    bufs = []; views = []; offset = 0
+    def add(arr, target):
+        nonlocal offset
+        b = arr.tobytes(); pad = (-len(b)) % 4
+        views.append({'buffer': 0, 'byteOffset': offset, 'byteLength': len(b), 'target': target})
+        bufs.append(b + b'\x00' * pad); offset += len(b) + pad
+        return len(views) - 1
+    pv = add(P, 34962)
+    accessors = [{'bufferView': pv, 'componentType': 5121, 'count': len(P), 'type': 'VEC3', 'min': P.min(axis=0).astype(int).tolist(), 'max': P.max(axis=0).astype(int).tolist()}]
+    prims = []; mats = []
+    for key, idx in groups.items():
+        mx = max(idx)
+        arr = np.array(idx, dtype=np.uint16 if len(P) <= 65535 else np.uint32)
+        iv = add(arr, 34963)
+        accessors.append({'bufferView': iv, 'componentType': 5123 if arr.dtype == np.uint16 else 5125, 'count': len(arr), 'type': 'SCALAR'})
+        lin = [c / 255 for c in key]
+        lin = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in lin]
+        mats.append({'pbrMetallicRoughness': {'baseColorFactor': lin + [1], 'metallicFactor': 0.0, 'roughnessFactor': 0.75}})
+        prims.append({'attributes': {'POSITION': 0}, 'indices': len(accessors) - 1, 'material': len(mats) - 1})
+    gltf = {
+        'asset': {'version': '2.0', 'generator': 'digimon-raiser voxel builder'},
+        'scene': 0, 'scenes': [{'nodes': [0]}],
+        'nodes': [{'mesh': 0, 'name': 'voxel', 'translation': shift}],
+        'extensionsUsed': ['KHR_mesh_quantization'], 'extensionsRequired': ['KHR_mesh_quantization'],
+        'meshes': [{'primitives': prims}], 'materials': mats,
+        'buffers': [{'byteLength': offset}], 'bufferViews': views, 'accessors': accessors,
+    }
+    js = json.dumps(gltf, separators=(',', ':')).encode(); js += b' ' * ((-len(js)) % 4)
     bin_ = b''.join(bufs)
     total = 12 + 8 + len(js) + 8 + len(bin_)
     with open(path, 'wb') as f:

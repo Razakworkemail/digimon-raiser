@@ -139,15 +139,17 @@ export function buildScatter(scene) {
   for (let k = 0; k < 3; k++) {
     const g = new THREE.BufferGeometry();
     // both faces written out (front + back) so every blade is lit the same from any side
-    g.setAttribute('position', new THREE.Float32BufferAttribute([-0.18, 0, 0, 0.18, 0, 0, 0.02, 0.65, 0.05, 0.18, 0, 0, -0.18, 0, 0, 0.02, 0.65, 0.05], 3));
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-0.11, 0, 0, 0.11, 0, 0, 0.02, 0.5, 0.05, 0.11, 0, 0, -0.11, 0, 0, 0.02, 0.5, 0.05], 3));
     g.computeVertexNormals();
     g.rotateY(k * Math.PI / 3); g.translate((k - 1) * 0.15, 0, (k % 2) * 0.12);
     blades.push(g);
   }
   const grassGeo = mergeGeometries(blades);
   { const nrm = grassGeo.attributes.normal; for (let i = 0; i < nrm.count; i++) nrm.setXYZ(i, 0, 1, 0); }
-  const grassM = windy(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }), 0.12);
-  const grassMesh = makeInstanced(grassGeo, grassM, grass, false, (it, c) => c.setHSL(0.26 + it.g * 0.05, 0.55, 0.13 + it.g * 0.07));
+  // instance colours were not tinting the blades (they rendered pale/white), so bake a grass green into the material
+  const grassM = windy(new THREE.MeshStandardMaterial({ color: 0x3f7d2a, roughness: 1, side: THREE.DoubleSide }), 0.12);
+  const grassMesh = makeInstanced(grassGeo, grassM, grass, false, null);
+  grassMesh.userData.items = grass;
   grassMesh.name = 'grass';
   scene.add(grassMesh);
   return { grassMesh, counts: { pines: pines.length, oaks: oaks.length, rocks: rocks.length, flowers: flowers.length, grass: grass.length } };
@@ -155,8 +157,27 @@ export function buildScatter(scene) {
 
 export function setScatterQuality(high, mobile = false) {
   for (const it of instanced) {
-    const frac = it.mesh.name === 'grass' ? (high ? 1 : mobile ? 0.12 : 0.3) : (high ? 1 : mobile ? 0.35 : 0.6);
+    const frac = it.mesh.name === 'grass' ? (mobile ? (high ? 0.06 : 0.025) : (high ? 1 : 0.3)) : (high ? 1 : mobile ? 0.35 : 0.6);
     it.mesh.count = Math.floor(it.full * frac);
+    if (it.mesh.name === 'grass') { grassBudget = it.mesh.count; grassRadius = mobile ? (high ? 90 : 55) : (high ? Infinity : 140); lastCull = null; }
   }
+}
+// Distance culling: keep only grass within `radius` of the player, nearest first, capped by the quality budget.
+let grassBudget = Infinity, grassRadius = Infinity, lastCull = null;
+const _m = new THREE.Matrix4();
+export function cullGrass(px, pz, force = false) {
+  const g = instanced.find((it) => it.mesh.name === 'grass');
+  if (!g || !isFinite(grassRadius)) return;
+  if (!force && lastCull && Math.hypot(px - lastCull[0], pz - lastCull[1]) < 4) return;
+  lastCull = [px, pz];
+  const items = g.mesh.userData.items;
+  if (!g.mesh.userData.mats) { g.mesh.userData.mats = items.map((_, i) => { const m = new THREE.Matrix4(); g.mesh.getMatrixAt(i, m); return m; }); }
+  const near = [];
+  for (let i = 0; i < items.length; i++) { const d = (items[i].x - px) ** 2 + (items[i].z - pz) ** 2; if (d < grassRadius * grassRadius) near.push([d, i]); }
+  near.sort((a, b) => a[0] - b[0]);
+  const n = Math.min(near.length, grassBudget);
+  for (let k = 0; k < n; k++) g.mesh.setMatrixAt(k, g.mesh.userData.mats[near[k][1]]);
+  g.mesh.count = n;
+  g.mesh.instanceMatrix.needsUpdate = true;
 }
 export function updateWind(t) { for (const m of windMaterials) if (m.userData.shader) m.userData.shader.uniforms.uTime.value = t; }

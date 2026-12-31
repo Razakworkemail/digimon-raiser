@@ -7,6 +7,34 @@ let manifestPromise = null;
 const loader = new GLTFLoader();
 const glbCache = new Map();
 const attached = new Set(); // { group, sprite, id, height }
+let blobTex = null;
+function blobTexture() {
+  if (blobTex) return blobTex;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const g = cv.getContext('2d');
+  const grd = g.createRadialGradient(32, 32, 2, 32, 32, 31);
+  grd.addColorStop(0, 'rgba(0,0,0,0.55)'); grd.addColorStop(0.6, 'rgba(0,0,0,0.25)'); grd.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
+  blobTex = new THREE.CanvasTexture(cv);
+  return blobTex;
+}
+const blobGeo = new THREE.PlaneGeometry(1, 1);
+const blobMat = new THREE.MeshBasicMaterial({ map: null, transparent: true, depthWrite: false });
+function ensureBlob(rec) {
+  let blob = rec.group.getObjectByName('blob-shadow');
+  if (!blob) {
+    blobMat.map = blobTexture();
+    blob = new THREE.Mesh(blobGeo, blobMat);
+    blob.name = 'blob-shadow';
+    blob.rotation.x = -Math.PI / 2;
+    rec.group.add(blob);
+  }
+  const size = Math.max(0.25, rec.height * 0.75);
+  blob.scale.set(size, size * 0.8, 1);
+  blob.position.y = 0.03;
+  blob.visible = mode === '3d' && !!rec.group.getObjectByName('glb-skin');
+  return blob;
+}
 const MODE_KEY = 'digimon-model-mode';
 
 function isPhone() {
@@ -33,6 +61,8 @@ function applyMode(rec) {
   const skin = rec.group.getObjectByName('glb-skin');
   if (skin) skin.visible = mode === '3d';
   if (rec.sprite) rec.sprite.visible = !(skin && mode === '3d');
+  const blob = rec.group.getObjectByName('blob-shadow');
+  if (blob) blob.visible = !!(skin && mode === '3d');
 }
 
 export function setModelMode(next, byUser = true) {
@@ -57,7 +87,9 @@ async function attach(rec) {
       baseScene = gltf.scene;
       baseScene.traverse((o) => {
         if (o.isMesh) {
-          o.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.0, flatShading: true });
+          // keep the GLB's own per-colour materials (colour-split voxel models have no COLOR_0 attribute)
+          const mats = Array.isArray(o.material) ? o.material : [o.material];
+          for (const m of mats) { if (!o.geometry.attributes.color) m.vertexColors = false; m.flatShading = true; m.roughness = 0.75; m.metalness = 0.0; m.needsUpdate = true; }
           o.castShadow = false; o.receiveShadow = false;
         }
       });
@@ -77,6 +109,7 @@ async function attach(rec) {
     rec.skin = clone;
     rec.baseY = clone.position.y;
     applyMode(rec);
+    ensureBlob(rec);
     return true;
   } catch {
     if (sprite) sprite.visible = true;

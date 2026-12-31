@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { buildTerrain, buildWater, getGroundHeight } from './terrain.js';
 import { buildWorld, pointLights, dynamicProps } from './world.js';
-import { buildScatter, setScatterQuality, updateWind } from './scatter.js';
+import { buildScatter, setScatterQuality, updateWind, cullGrass } from './scatter.js';
 import { buildDragons, updateDragons } from './dragons.js';
 import { buildSky, sky } from './sky.js';
 import { createHUD } from './hud.js';
@@ -160,6 +160,7 @@ renderer.setAnimationLoop(() => {
   if (activeTerminal === 'kingdom') {
     skySys.update(dt, camera.position, pointLights);
     updateWind(elapsed);
+    cullGrass(player.pos.x, player.pos.z);
     water.userData.update(elapsed);
     updateDragons(dragons, dt, elapsed);
     for (const p of dynamicProps) if (p.update) p.update(elapsed, dt);
@@ -182,3 +183,5 @@ renderer.setAnimationLoop(() => {
   hud.update(dt, player.pos, player.yaw);
   renderer.render(scene, camera);
 });
+
+window.__dbg = { scene, camera, player };

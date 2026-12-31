@@ -1,7 +1,7 @@
 // Living landscapes: themed skies, horizons, vegetation, water, landmarks and ambient life
 // for every terminal. Procedural only (canvas textures + geometry), InstancedMesh for scatter.
 import * as THREE from 'three';
-import { getTerminalGround } from './terminals.js';
+import { getTerminalGround, softDotTexture } from './terminals.js';
 import { getGroundHeight } from './terrain.js';
 import { CASTLE } from './config.js';
 
@@ -127,6 +127,31 @@ function grassTex() {
     g.fillStyle = '#4f8f35'; g.fillRect(0, 0, S, S);
     for (let i = 0; i < 2600; i++) { g.fillStyle = ['#5da03d', '#3f7a2a', '#6fb347', '#457f2e'][Math.floor(r() * 4)]; g.fillRect(r() * S, r() * S, 2, 3 + r() * 4); }
   }, 256, 40);
+}
+
+
+function groundTexture(kind) {
+  return canvasTex((g, S) => {
+    const r = mulberry(kind.length * 17 + 5);
+    const base = { moss: '#3f6b4a', circuit: '#0a1426', dark: '#1d0c18', grass: '#4f8f35' }[kind];
+    g.fillStyle = base; g.fillRect(0, 0, S, S);
+    const pal = { moss: ['#4c7d55', '#355c40', '#5a8a5e', '#6b8f55', '#2f5238'], circuit: ['#0d1c33', '#10243f', '#08101f'], dark: ['#2a1020', '#160812', '#341226', '#3b0f1c'], grass: ['#5da03d'] }[kind];
+    for (let i = 0; i < 3200; i++) { g.fillStyle = pal[Math.floor(r() * pal.length)]; g.globalAlpha = 0.55; g.fillRect(r() * S, r() * S, 2 + r() * 6, 2 + r() * 4); }
+    g.globalAlpha = 1;
+    if (kind === 'moss') { for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(180,200,120,0.18)'; g.beginPath(); g.arc(r() * S, r() * S, 4 + r() * 10, 0, 7); g.fill(); } }
+  }, 256, 36);
+}
+function paintFloor(root, kind) {
+  let floor = null;
+  root.traverse((o) => { if (!floor && o.isMesh && o.geometry && o.geometry.type === 'PlaneGeometry' && o.geometry.parameters && o.geometry.parameters.width >= 180) floor = o; });
+  if (!floor) return;
+  const tex = groundTexture(kind);
+  floor.material.map = tex;
+  floor.material.color = new THREE.Color(0xffffff);
+  floor.material.emissiveMap = tex;
+  floor.material.emissive = new THREE.Color(kind === 'circuit' ? 0x1a2a44 : 0x2a2a2a);
+  floor.material.emissiveIntensity = 0.35;
+  floor.material.needsUpdate = true;
 }
 
 // ---------------- geometry helpers ----------------
@@ -423,7 +448,7 @@ function drifters(count, spread, color, size, kind) {
   const pos = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) { pos[i * 3] = (Math.random() - 0.5) * spread; pos[i * 3 + 1] = 0.3 + Math.random() * 6; pos[i * 3 + 2] = (Math.random() - 0.5) * spread; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const p = new THREE.Points(g, new THREE.PointsMaterial({ color, size, transparent: true, opacity: 0.85, depthWrite: false }));
+  const p = new THREE.Points(g, new THREE.PointsMaterial({ color, size: size * 0.75, map: softDotTexture(), transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending }));
   p.frustumCulled = false; p.userData = { kind, count };
   return p;
 }
@@ -474,11 +499,11 @@ export function buildLandscapes({ scene, netTerminals, kingdomGroup, isMobile })
     root.add(instanced(treeGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, flatShading: true }), trees));
     for (const it of scatter(Math.round(40 * D), 78, rnd, avoid, () => 0, (x, y, z, r) => ({ x, y, z, s: 0.7 + r() * 0.8 }))) root.add(holoPlant(it.x, 0, it.z, it.s, rnd() < 0.5 ? 0x22d3ee : 0xa78bfa));
     for (const it of scatter(Math.round(26 * D), 78, rnd, avoid, () => 0, (x, y, z, r) => ({ x, y, z, s: 0.6 + r() * 0.9 }))) root.add(fungus(it.x, 0, it.z, it.s, rnd() < 0.5 ? 0x38bdf8 : 0xf59e0b));
-    const cubes = scatter(Math.round(36 * D), 80, rnd, avoid, () => 0, (x, y, z, r) => ({ x, y: 2 + r() * 8, z, s: 0.4 + r() * 0.8, ry: r() * 3 }));
-    const cubeMesh = instanced(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x7dd3fc, emissive: 0x0ea5e9, emissiveIntensity: 0.6, transparent: true, opacity: 0.75 }), cubes);
+    const cubes = scatter(Math.round(10 * D), 80, rnd, avoid, () => 0, (x, y, z, r) => ({ x, y: 3 + r() * 7, z, s: 0.18 + r() * 0.25, ry: r() * 3 }));
+    const cubeMesh = instanced(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false }), cubes);
     cubeMesh.userData.items = cubes; root.add(cubeMesh); anim.cubes.push(cubeMesh);
     const fl = birdFlock(Math.round(18 * D) + 4, 55, 26, 0x7dd3fc, 0.12); root.add(fl); anim.flocks.push(fl);
-    const dr = drifters(Math.round(160 * D), 120, 0x67e8f9, 0.22, 'motes'); root.add(dr); anim.drifters.push(dr);
+    const dr = drifters(Math.round(64 * D), 120, 0x67e8f9, 0.22, 'motes'); root.add(dr); anim.drifters.push(dr);
   }
 
   // ===== ILIAD =====
@@ -525,15 +550,21 @@ export function buildLandscapes({ scene, netTerminals, kingdomGroup, isMobile })
     root.add(instanced(flowerGeo, new THREE.MeshStandardMaterial({ color: 0xffffff }), scatter(Math.round(260 * D), 100, rnd, avoid, g, (x, y, z, r) => ({ x, y: y + 0.35, z, s: 1, color: [0xfef08a, 0xfda4af, 0xffffff, 0xc4b5fd][Math.floor(r() * 4)] }))));
     root.add(instanced(new THREE.DodecahedronGeometry(0.7, 0), new THREE.MeshStandardMaterial({ color: 0xb8ad96, flatShading: true }), scatter(Math.round(40 * D), 100, rnd, avoid, g, (x, y, z, r) => ({ x, y: y + 0.2, z, s: 0.6 + r() * 1.2, ry: r() * 6 }))));
     // stone path from spawn to host
-    const path = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 60), new THREE.MeshStandardMaterial({ color: 0xe7dcc0, roughness: 1 }));
-    path.rotation.x = -Math.PI / 2; path.position.set(0, 0.05, 2); root.add(path);
+    const pathGeo = new THREE.PlaneGeometry(3.2, 64, 4, 32);
+    pathGeo.rotateX(-Math.PI / 2);
+    { const p = pathGeo.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, g(p.getX(i), p.getZ(i) + 0) + 0.06); pathGeo.computeVertexNormals(); }
+    const pathTex = canvasTex((gg, S) => { const r = mulberry(9); gg.fillStyle = '#d9c9a3'; gg.fillRect(0, 0, S, S); gg.strokeStyle = 'rgba(120,100,70,0.55)'; gg.lineWidth = 3; for (let y = 0; y <= S; y += 42) { gg.beginPath(); gg.moveTo(0, y); gg.lineTo(S, y); gg.stroke(); } for (let i = 0; i < 7; i++) { const x = r() * S; gg.beginPath(); gg.moveTo(x, 0); gg.lineTo(x + (r() - 0.5) * 20, S); gg.stroke(); } }, 256, 1);
+    pathTex.repeat.set(1, 8);
+    const path = new THREE.Mesh(pathGeo, new THREE.MeshStandardMaterial({ map: pathTex, roughness: 1 }));
+    path.position.set(0, 0, 0); root.add(path);
     const fl = birdFlock(Math.round(16 * D) + 4, 70, 30, 0x3f3f46, 0.1); root.add(fl); anim.flocks.push(fl);
-    const bf = drifters(Math.round(70 * D), 110, 0xfef3c7, 0.28, 'flutter'); root.add(bf); anim.drifters.push(bf);
+    const bf = drifters(Math.round(28 * D), 110, 0xfef3c7, 0.28, 'flutter'); root.add(bf); anim.drifters.push(bf);
   }
 
   // ===== SHAMBALA =====
   {
     const root = netTerminals.shambala.root;
+    paintFloor(root, 'moss');
     const rnd = mulberry(303);
     const g = (x, z) => getTerminalGround('shambala', x, z);
     const avoid = (x, z) => Math.hypot(x, z - 32) < 12 || Math.hypot(x, z + 32) < 20;
@@ -561,13 +592,14 @@ export function buildLandscapes({ scene, netTerminals, kingdomGroup, isMobile })
     const pond = new THREE.Mesh(new THREE.CircleGeometry(9, 28), waterMaterial(0x7dd3c8, 0x2a7f7a));
     pond.rotation.x = -Math.PI / 2; pond.position.set(-24, g(-24, -44) + 0.15, -42); root.add(pond); anim.shaders.push(pond.material);
     // petals
-    const petals = drifters(Math.round(220 * D), 130, 0xfbcfe8, 0.26, 'petals'); root.add(petals); anim.drifters.push(petals);
+    const petals = drifters(Math.round(88 * D), 130, 0xfbcfe8, 0.26, 'petals'); root.add(petals); anim.drifters.push(petals);
     const fl = birdFlock(Math.round(12 * D) + 3, 64, 34, 0x1f2937, 0.08); root.add(fl); anim.flocks.push(fl);
   }
 
   // ===== DARK AREA + PRIMARY VILLAGE =====
   {
     const root = netTerminals.darkarea.root;
+    paintFloor(root, 'dark');
     const rnd = mulberry(404);
     const g = (x, z) => getTerminalGround('darkarea', x, z);
     const inVillage = (x, z) => x > 8 && z > 6;
@@ -585,13 +617,21 @@ export function buildLandscapes({ scene, netTerminals, kingdomGroup, isMobile })
     root.add(instanced(new THREE.OctahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0x0b0710, roughness: 0.3, metalness: 0.3, flatShading: true }),
       scatter(Math.round(50 * D), 100, rnd, avoidDark, g, (x, y, z, r) => ({ x, y: y + 1.2, z, sx: 0.6 + r(), sy: 2 + r() * 3, sz: 0.6 + r(), ry: r() * 6 }))));
     for (const it of scatter(Math.round(30 * D), 96, rnd, avoidDark, g, (x, y, z, r) => ({ x, y, z, s: 0.7 + r() }))) root.add(fungus(it.x, it.y, it.z, it.s, rnd() < 0.5 ? 0xa855f7 : 0xef4444));
-    const emb = drifters(Math.round(140 * D), 120, 0xfb7185, 0.24, 'embers'); root.add(emb); anim.drifters.push(emb);
+    const emb = drifters(Math.round(56 * D), 120, 0xfb7185, 0.24, 'embers'); root.add(emb); anim.drifters.push(emb);
 
     // Primary Village: pastel ground patch, toys, cradles, floating eggs
-    const pv = new THREE.Mesh(new THREE.CircleGeometry(46, 40), new THREE.MeshStandardMaterial({ color: 0xfbd5ea, roughness: 1 }));
-    pv.rotation.x = -Math.PI / 2; pv.position.set(48, 0.14, 46); root.add(pv);
+    const pastelTex = canvasTex((gg, S) => {
+      const r = mulberry(77);
+      gg.fillStyle = '#f9cfe6'; gg.fillRect(0, 0, S, S);
+      const cols = ['#fbcfe8', '#fde2f3', '#ddd6fe', '#c7f0ff', '#fef3c7', '#d9f99d', '#fbc4d8'];
+      for (let i = 0; i < 90; i++) { gg.fillStyle = cols[Math.floor(r() * cols.length)]; gg.globalAlpha = 0.55; gg.beginPath(); gg.ellipse(r() * S, r() * S, 14 + r() * 34, 10 + r() * 26, r() * 3, 0, 7); gg.fill(); }
+      gg.globalAlpha = 1;
+      for (let i = 0; i < 40; i++) { gg.fillStyle = ['#f472b6', '#a78bfa', '#38bdf8', '#facc15'][i % 4]; const x = r() * S, y = r() * S; gg.beginPath(); gg.arc(x, y, 2.2, 0, 7); gg.fill(); }
+    }, 256, 7);
+    const pv = new THREE.Mesh(new THREE.CircleGeometry(62, 48), new THREE.MeshStandardMaterial({ map: pastelTex, color: 0xffffff, roughness: 1 }));
+    pv.rotation.x = -Math.PI / 2; pv.position.set(40, 0.1, 40); root.add(pv);
     const grassPatch = new THREE.Mesh(new THREE.RingGeometry(30, 46, 40), new THREE.MeshStandardMaterial({ map: grassTex(), color: 0xe4f7b8, roughness: 1 }));
-    grassPatch.rotation.x = -Math.PI / 2; grassPatch.position.set(48, 0.12, 46); root.add(grassPatch);
+    grassPatch.rotation.x = -Math.PI / 2; grassPatch.position.set(26, 0.08, 20); 
     const toys = [['block', 30, 30, 1.4, 0xfda4af], ['ball', 66, 30, 1.3, 0x93c5fd], ['duck', 30, 64, 1.5, 0xfde047], ['block', 70, 62, 1.1, 0x86efac], ['cradle', 40, 70, 1.3, 0xfbcfe8], ['cradle', 62, 72, 1.3, 0xbfdbfe], ['ball', 24, 48, 1.0, 0xf9a8d4]];
     for (const [k, x, z, s, c] of toys) root.add(toy(k, x, 0, z, s, c));
     for (let i = 0; i < 8; i++) {
@@ -603,9 +643,9 @@ export function buildLandscapes({ scene, netTerminals, kingdomGroup, isMobile })
       root.add(egg); anim.eggs.push(egg);
     }
     const gm = sway(new THREE.MeshStandardMaterial({ color: 0x86c95a, side: THREE.DoubleSide }), 0.12); swayMats.push(gm);
-    root.add(instanced(tuftGeo(), gm, scatter(Math.round(300 * D), 100, rnd, (x, z) => !inVillage(x, z) || Math.hypot(x - 48, z - 46) < 12, () => 0, (x, y, z, r) => ({ x, y, z, s: 0.6 + r() * 0.6, ry: r() * 6 }))));
+    root.add(instanced(tuftGeo(), gm, scatter(Math.round(300 * D), 100, rnd, (x, z) => !inVillage(x, z), () => 0, (x, y, z, r) => ({ x, y, z, s: 0.6 + r() * 0.6, ry: r() * 6 }))));
     root.add(instanced(new THREE.SphereGeometry(0.14, 5, 4), new THREE.MeshStandardMaterial({ color: 0xffffff }), scatter(Math.round(160 * D), 100, rnd, (x, z) => !inVillage(x, z), () => 0, (x, y, z, r) => ({ x, y: 0.35, z, color: [0xfda4af, 0xfef08a, 0xffffff, 0xc4b5fd][Math.floor(r() * 4)] }))));
-    const ff = drifters(Math.round(60 * D), 60, 0xfff7ae, 0.3, 'fireflies'); ff.position.set(48, 0, 46); root.add(ff); anim.drifters.push(ff);
+    const ff = drifters(Math.round(24 * D), 60, 0xfff7ae, 0.3, 'fireflies'); ff.position.set(48, 0, 46); root.add(ff); anim.drifters.push(ff);
   }
 
   // ===== ROYAL KINGDOM extras: banners, birds, butterflies =====
@@ -615,7 +655,7 @@ export function buildLandscapes({ scene, netTerminals, kingdomGroup, isMobile })
     const cols = [0xb91c1c, 0x1d4ed8, 0xb91c1c, 0x1d4ed8];
     spots.forEach(([x, z], i) => { const b = banner(x, getGroundHeight(x, z), z, cols[i]); kingdomGroup.add(b.group); anim.banners.push(b.cloth); });
     const fl = birdFlock(Math.round(22 * D) + 4, 120, 60, 0x1f2937, 0.06); kingdomGroup.add(fl); anim.flocks.push(fl);
-    const bf = drifters(Math.round(90 * D), 160, 0xfde68a, 0.3, 'flutter'); kingdomGroup.add(bf); anim.drifters.push(bf);
+    const bf = drifters(Math.round(36 * D), 160, 0xfde68a, 0.3, 'flutter'); kingdomGroup.add(bf); anim.drifters.push(bf);
     void rnd;
   }
 

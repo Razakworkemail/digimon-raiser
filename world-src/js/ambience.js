@@ -1,7 +1,7 @@
 // Terminal ambience: detailed ground textures, data pools, holographic panels, landmarks,
 // weather (data rain / glitch storms) and drifting ambient life. All procedural, no external assets.
 import * as THREE from 'three';
-import { getTerminalGround } from './terminals.js';
+import { getTerminalGround, softDotTexture } from './terminals.js';
 
 function mulberry(seed) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -147,7 +147,7 @@ function weatherField(kind, count, spread, color, size) {
   const pos = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) { pos[i * 3] = (Math.random() - 0.5) * spread; pos[i * 3 + 1] = Math.random() * 40; pos[i * 3 + 2] = (Math.random() - 0.5) * spread; }
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const mat = new THREE.PointsMaterial({ color, size, transparent: true, opacity: kind === 'glitch' ? 0.0 : 0.8, depthWrite: false });
+  const mat = new THREE.PointsMaterial({ color, size: size * 0.7, map: softDotTexture(), transparent: true, opacity: kind === 'glitch' ? 0.0 : 0.5, depthWrite: false, blending: THREE.AdditiveBlending });
   const pts = new THREE.Points(geo, mat);
   pts.frustumCulled = false;
   pts.userData = { kind, spread };
@@ -159,7 +159,7 @@ function bitSwarm(count, radius, color, y) {
   const geo = new THREE.BufferGeometry();
   const pos = new Float32Array(count * 3);
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color, size: 0.9, transparent: true, opacity: 0.9, depthWrite: false }));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color, size: 0.35, map: softDotTexture(), transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending }));
   pts.frustumCulled = false;
   pts.userData = { count, radius, y, bits: true };
   return pts;
@@ -190,7 +190,7 @@ export function decorateTerminals(netTerminals, { isMobile = false } = {}) {
       const pil = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 9, 8), new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.35 }));
       pil.position.set(Math.cos(a) * 13, 4.5, -10 + Math.sin(a) * 13); root.add(pil);
     }
-    const w = weatherField('data', low ? 260 : 700, 170, 0x7dd3fc, 0.28); root.add(w); anim.weather.push(w);
+    const w = weatherField('data', low ? 104 : 245, 170, 0x7dd3fc, 0.28); root.add(w); anim.weather.push(w);
     const s = bitSwarm(low ? 18 : 40, 26, 0xfde68a, 3.2); root.add(s); anim.swarms.push(s);
     t.weather = w;
   }
@@ -209,9 +209,9 @@ export function decorateTerminals(netTerminals, { isMobile = false } = {}) {
       col.position.set(rock.position.x, rock.position.y + 3.2, rock.position.z); root.add(col);
     }
     // golden data obelisks
-    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.4; root.add(crystal(Math.cos(a) * 24, gFn(Math.cos(a) * 24, Math.sin(a) * 24), Math.sin(a) * 24, 4.5, 0xf59e0b)); }
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.4; const cx = Math.cos(a) * 34, cz = Math.sin(a) * 34 - 6; root.add(crystal(cx, gFn(cx, cz), cz, 1.8, 0xf59e0b)); }
     [[-12, 6, -18, 0.4], [12, 6, -18, -0.4]].forEach(([x, y, z, ry], i) => { const h = holoPanel(x, y + gFn(x, z), z, ry, '#f59e0b', 40 + i, 1.2); root.add(h); anim.holos.push(h); });
-    const w = weatherField('motes', low ? 200 : 520, 200, 0xfde68a, 0.32); root.add(w); anim.weather.push(w);
+    const w = weatherField('motes', low ? 80 : 182, 200, 0xfde68a, 0.32); root.add(w); anim.weather.push(w);
     const s = bitSwarm(low ? 16 : 36, 34, 0xffffff, 4.5); root.add(s); anim.swarms.push(s);
     t.weather = w;
   }
@@ -228,7 +228,7 @@ export function decorateTerminals(netTerminals, { isMobile = false } = {}) {
       const x = Math.cos(a) * r + 34 * (i % 2 ? 1 : -1) * 0.6, z = Math.sin(a) * r - 30;
       root.add(crystal(x, gFn(x, z), z, 1.6 + (i % 3) * 0.9, 0x34d399, (i % 2 ? 1 : -1) * 0.18));
     }
-    const w = weatherField('mist', low ? 220 : 560, 200, 0xccfbf1, 0.3); root.add(w); anim.weather.push(w);
+    const w = weatherField('mist', low ? 88 : 196, 200, 0xccfbf1, 0.3); root.add(w); anim.weather.push(w);
     const s = bitSwarm(low ? 14 : 30, 30, 0x99f6e4, 3.6); root.add(s); anim.swarms.push(s);
     t.weather = w;
   }
@@ -242,7 +242,7 @@ export function decorateTerminals(netTerminals, { isMobile = false } = {}) {
       root.add(crystal(x, gFn(x, z), z, 2 + (i % 4), i % 2 ? 0xef4444 : 0xa855f7, (i % 2 ? 1 : -1) * 0.3));
     }
     const p = dataPool(-30, gFn(-30, 10), 10, 6, 0xef4444); root.add(p); anim.pools.push(p);
-    const w = weatherField('glitch', low ? 240 : 640, 200, 0xfb7185, 0.34); root.add(w); anim.weather.push(w);
+    const w = weatherField('glitch', low ? 96 : 224, 200, 0xfb7185, 0.34); root.add(w); anim.weather.push(w);
     const s = bitSwarm(low ? 12 : 26, 30, 0xfda4af, 3.0); root.add(s); anim.swarms.push(s);
     t.weather = w;
   }

@@ -115,7 +115,13 @@ export function getTerminalGround(terminalId, x, z) {
     const r = Math.hypot(x, z);
     if (r < 20) return 0;
     const raw = Math.sin(x * 0.055) * 2.4 + Math.cos(z * 0.055) * 2.4 + Math.max(0, (r - 48) * 0.16);
-    return Math.round(raw * 1.2) / 1.2; // terraced cyber-peaks
+    const terr = Math.round(raw * 1.2) / 1.2; // terraced cyber-peaks
+    // keep the spawn bowl and the path to Kunlun flat so the first-person view looks across the land
+    const ds = Math.hypot(x - 0, z - 32);
+    const wSpawn = 1 - Math.min(1, Math.max(0, (ds - 22) / 18));
+    const wPath = (Math.abs(x) < 14 && z < 36 && z > -40) ? 1 - Math.min(1, Math.max(0, (Math.abs(x) - 8) / 6)) : 0;
+    const w = Math.max(wSpawn, wPath);
+    return terr * (1 - w);
   }
   if (terminalId === 'darkarea') {
     // Primary Village sanctuary on SE (x>10, z>8) is gentle & flat; NW Dark Area is jagged
@@ -158,7 +164,22 @@ function makeGate(targetId, label, x, y, z, colorHex) {
   return g;
 }
 
+let softDot = null;
+export function softDotTexture() {
+  if (softDot) return softDot;
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grd.addColorStop(0, 'rgba(255,255,255,1)');
+  grd.addColorStop(0.3, 'rgba(255,255,255,0.55)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
+  softDot = new THREE.CanvasTexture(c);
+  return softDot;
+}
+
 function makeDataParticles(count, spread, height, colorHex) {
+  count = Math.round(count * 0.35);
   const geo = new THREE.BufferGeometry();
   const pos = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
@@ -167,7 +188,7 @@ function makeDataParticles(count, spread, height, colorHex) {
     pos[i * 3 + 2] = (Math.random() - 0.5) * spread;
   }
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const mat = new THREE.PointsMaterial({ color: colorHex, size: 0.55, transparent: true, opacity: 0.78 });
+  const mat = new THREE.PointsMaterial({ color: colorHex, size: 0.22, map: softDotTexture(), transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending });
   const pts = new THREE.Points(geo, mat);
   pts.userData = { height, speed: 3.5 + Math.random() * 2 };
   return pts;
@@ -386,7 +407,7 @@ export function buildNetworkTerminals(scene) {
     pv.position.set(24, 0, 18);
     const pad = new THREE.Mesh(
       new THREE.CylinderGeometry(11, 12, 0.35, 32),
-      new THREE.MeshStandardMaterial({ color: 0x0f3b3a, emissive: 0x0d9488, emissiveIntensity: 0.3 })
+      new THREE.MeshStandardMaterial({ color: 0xfbd5ea, emissive: 0xf9a8d4, emissiveIntensity: 0.12 })
     );
     pad.position.y = 0.18;
     pv.add(pad);
